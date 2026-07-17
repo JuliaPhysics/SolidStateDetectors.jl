@@ -12,7 +12,11 @@ include("test_utils.jl")
 end
 
 @timed_testset "SOR GPU Backend" begin
-    include("test_gpu_backend.jl")
+    if Sys.WORD_SIZE == 64 include("test_gpu_backend.jl") end
+end
+
+@timed_testset "SOR boundary conditions" begin
+    include("test_boundary_conditions.jl")
 end
 
 @timed_testset "ConstructiveSolidGeometry" begin

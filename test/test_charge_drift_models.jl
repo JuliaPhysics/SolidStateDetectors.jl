@@ -504,3 +504,37 @@ end
     @test getVe(fv, icdm) ≈ -icdm.μ_e * fv
     @test getVh(fv, icdm) ≈ icdm.μ_h * fv
 end
+
+# user hook for ArbitraryDriftModificationVolume, dispatched on the config id
+function SolidStateDetectors.modulate_driftvector(sv::CartesianVector{TV}, pt::CartesianPoint{TV},
+        tl::SolidStateDetectors.ArbitraryDriftModificationVolume{TV}, ::Type{Val{1042}}) where {TV <: SolidStateDetectors.SSDFloat}
+    sv / 2
+end
+
+@timed_testset "Virtual drift volumes" begin
+    cfg = SolidStateDetectors.parse_config_file(SSD_examples[:CGD])
+    cfg["detectors"][1]["virtual_drift_volumes"] = [
+        Dict("name" => "dead region", "model" => "dead",
+             "geometry" => Dict("box" => Dict("widths" => [2, 2, 2], "origin" => [0, 0, 0])))
+    ]
+    sim = Simulation{T}(cfg)
+    dv = sim.detector.virtual_drift_volumes[1]
+    @test dv isa SolidStateDetectors.DeadVolume{T}
+    origin = CartesianPoint{T}(0, 0, 0)
+    @test origin in dv
+    @test !(CartesianPoint{T}(0.1, 0, 0) in dv)
+    sv = CartesianVector{T}(1, 2, 3)
+    @test SolidStateDetectors.modulate_driftvector(sv, origin, dv) == CartesianVector{T}(0, 0, 0)
+
+    cfg["detectors"][1]["virtual_drift_volumes"] = [
+        Dict("model" => "arbitrary", "id" => 1042,
+             "geometry" => Dict("box" => Dict("widths" => [2, 2, 2], "origin" => [0, 0, 0])))
+    ]
+    sim2 = Simulation{T}(cfg)
+    av = sim2.detector.virtual_drift_volumes[1]
+    @test av isa SolidStateDetectors.ArbitraryDriftModificationVolume{T}
+    @test SolidStateDetectors.modulate_driftvector(sv, origin, av) == sv / 2
+    # without a user-defined method for the id, modulation must fail loudly
+    av_nohook = SolidStateDetectors.ArbitraryDriftModificationVolume{T}(av.name, 1043, av.geometry)
+    @test_throws ErrorException SolidStateDetectors.modulate_driftvector(sv, origin, av_nohook)
+end
