@@ -132,7 +132,9 @@ function move_charges_inside_semiconductor!(
         idx_in = broadcast( pt -> pt in det.semiconductor, locations[n]);
         if !all(idx_in)
             charge_center = sum(locations[n] .* energies[n]) / sum(energies[n])
-            @assert charge_center in det.semiconductor "The center of the charge cloud ($(charge_center)) is not inside the semiconductor."
+            if !(charge_center in det.semiconductor)
+                throw(ArgumentError("The center of the charge cloud ($(charge_center)) is not inside the semiconductor."))
+            end
             surf = ConstructiveSolidGeometry.surfaces(det.semiconductor.geometry)
             for (k,m) in enumerate(findall(.!idx_in))
                 l = locations[n][m]
@@ -325,13 +327,13 @@ Returns the electron and hole contribution to the waveform of a [`Contact`](@ref
 ## Example
 ```julia 
 using Plots
-using SolidStateDetector
+using SolidStateDetectors
 T = Float32
 
-simulation = Simulation{T}(SSD_examples[:InvertedCoax])
-simulate!(simulation)
-event = Event([CartesianPoint{T}(0.02,0.01,0.05)])
-simulate!(event, simulation)
+sim = Simulation{T}(SSD_examples[:InvertedCoax])
+simulate!(sim)
+evt = Event([CartesianPoint{T}(0.02,0.01,0.05)])
+simulate!(evt, sim)
 
 contact_id = 1
 wf = get_electron_and_hole_contribution(evt, sim, contact_id)
@@ -370,81 +372,3 @@ function get_electron_and_hole_contribution(evt::Event{T}, sim::Simulation{T, S}
 end
 
 export get_electron_and_hole_contribution
-
-
-"""
-    plot_electron_and_hole_contribution(evt::Event{T}, sim::Simulation{T}, contact_id::Int)
-    
-Plots the waveform as well as the electron and hole contribution to the waveform 
-of a [`Contact`](@ref) with a given `contact_id` of an [`Event`](@ref).
-
-## Arguments
-* `evt::Event{T}`: [`Event`](@ref) in which the charges have already been drifted.
-* `sim::Simulation{T}`: [`Simulation`](@ref) which defines the setup in which the charges in `evt` were drifted.
-* `contact_id::Int`: The `id` of the [`Contact`](@ref) for which the waveform should be split into electron and hole contribution.
-
-## Keywords 
-* `n_samples::Int`: Number of samples with which the waveforms will be plotted. The default is the number of samples of the original waveform.
-
-## Example
-```julia 
-using Plots
-using SolidStateDetector
-T = Float32
-
-simulation = Simulation{T}(SSD_examples[:InvertedCoax])
-simulate!(simulation)
-event = Event([CartesianPoint{T}(0.02,0.01,0.05)])
-simulate!(event, simulation)
-
-contact_id = 1
-plot_electron_and_hole_contribution(evt, sim, contact_id, n_samples = 300)
-```
-
-!!! note 
-    The drift paths in `evt` need to be calculated using [`drift_charges!`](@ref) before calling this function.
-    
-!!! note 
-    This method requires to load the package [Plots.jl](https://github.com/JuliaPlots/Plots.jl).
-    
-See also [`get_electron_and_hole_contribution`](@ref).
-"""
-function plot_electron_and_hole_contribution end
-
-@userplot Plot_electron_and_hole_contribution
-@recipe function f(gdd::Plot_electron_and_hole_contribution; linewidth = 2, n_samples = missing)
-    
-    sim::Simulation = gdd.args[2]
-    T = get_precision_type(sim)
-    evt::Event{T} = gdd.args[1]
-    contact_id::Int = gdd.args[3]
-    
-    ismissing(n_samples) ? n_samples = length(evt.waveforms[contact_id].signal) : nothing
-    
-    wf::NamedTuple{(:electron_contribution, :hole_contribution), <:Tuple{RDWaveform, RDWaveform}} = get_electron_and_hole_contribution(evt, sim, contact_id)
-    
-    unitformat --> :slash
-    yguide --> "Charge"
-
-    @series begin
-        linecolor := :red 
-        linewidth --> linewidth
-        label --> "Electron contribution"
-        add_baseline_and_extend_tail(wf.electron_contribution, 0, n_samples)
-    end
-    
-    @series begin
-        linecolor := :green 
-        linewidth --> linewidth
-        label --> "Hole contribution"
-        add_baseline_and_extend_tail(wf.hole_contribution, 0, n_samples)
-    end
-    
-    @series begin
-        linecolor --> contact_id
-        linewidth --> linewidth
-        seriesalpha --> 0.5
-        label --> "Sum"
-        add_baseline_and_extend_tail(evt.waveforms[contact_id], 0, n_samples)
-    end
-end

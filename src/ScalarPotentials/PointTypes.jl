@@ -99,6 +99,9 @@ and `false` if any point in the [`PointTypes`](@ref) is marked as undepleted.
 It can be used to determine whether the [`SolidStateDetector`](@ref) is
 depleted at the provided bias voltage.
 
+If the electric potential was calculated without `depletion_handling = true`,
+the depletion state is unknown: a warning is issued and `true` is returned.
+
 ## Arguments
 * `point_types::PointTypes`: [`PointTypes`](@ref) of a [`Simulation`](@ref).
 
@@ -111,8 +114,8 @@ function is_depleted(point_types::PointTypes)::Bool
     return if has_depletion_handling(point_types)
         !any(b -> bulk_bit & b > 0 && undepleted_bit & b > 0, point_types.data)
     else 
-        @warn """Electric potential calculation was not run with depletion handling enabled. 
-        The result of `is_depleted` may be inaccurate. 
+        @warn """Electric potential calculation was not run with depletion handling enabled.
+        The result of `is_depleted` may be inaccurate.
         Consider running the electric potential calculation with `depletion_handling = true` for accurate results.
         When loading simulations from <v0.10.30, the depletion handling state is ambiguous if no `undepleted_bit` was set, 
         in this case use `set_point_type_depletion_handling!(sim, true)` as needed."""

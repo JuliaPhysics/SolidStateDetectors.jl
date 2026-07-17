@@ -32,8 +32,34 @@ nbcc = NBodyChargeCloud(pos, Edep, 40, radius = T(0.0005), number_of_shells = 2)
     @test isapprox( signalsum, T(2), atol = 5e-3 )
 end
 
-@timed_testset "Charge Trapping" begin
-    sim.detector = SolidStateDetector(sim.detector, BoggsChargeTrappingModel{T}())
+@timed_testset "Move charges inside semiconductor" begin
+
+    # define a charge cloud very outside of the detector => should throw an ArgumentError
+    nbcc_top = NBodyChargeCloud(CartesianPoint{T}(0.01,0,0.081), Edep, 10, radius = T(0.002), number_of_shells = 1)
+    evt = Event(nbcc_top)
+    @test_throws ArgumentError timed_simulate!(evt, sim, self_repulsion = true, diffusion = true)
+
+    # define a charge cloud very close to the top surface of the example inverted coax detector (top = 80mm) => should throw a warning
+    nbcc_top = NBodyChargeCloud(CartesianPoint{T}(0.01,0,0.079), Edep, 10, radius = T(0.002), number_of_shells = 1)
+    evt = Event(nbcc_top)
+    @test_logs (:warn, r".*Moving them inside.*") timed_simulate!(evt, sim, self_repulsion = true, diffusion = true)
+
+    signalsum = T(0)
+    for i in 1:length(evt.waveforms)
+        signalsum += abs(ustrip(evt.waveforms[i].signal[end]))
+    end
+    signalsum *= inv(ustrip(SolidStateDetectors._convert_internal_energy_to_external_charge(sim.detector.semiconductor.material)))
+    @test isapprox( signalsum, T(2), atol = 5e-3 )
+end
+
+@timed_testset "Initial radius for charge carriers" begin
+    for ptype in InteractiveUtils.subtypes(SolidStateDetectors.ParticleType)
+        @test SolidStateDetectors.radius_guess(T(1e6), ptype) isa T
+    end
+end
+
+@timed_testset "Charge Trapping: BoggsChargeTrappingModel" begin
+    sim.detector = SolidStateDetector(sim.detector, BoggsChargeTrappingModel{T}(Dict(), sim.detector.semiconductor.temperature))
     evt = Event(pos, Edep)
     timed_simulate!(evt, sim)
     signalsum = T(0)
@@ -215,7 +241,7 @@ end
                 end
             end
         
-            config = joinpath(@__DIR__,"../examples/example_config_files/ADLChargeDriftModel/drift_velocity_config_axes.yaml")
+            config = joinpath(@__DIR__, "test_config_files", "drift_velocity_config_axes.yaml")
 
             @testset "All axes in one plane" begin
 
@@ -269,11 +295,9 @@ end
         @test cdm0.holes.axis111.beta == 0.662f0
         @test cdm0.holes.axis111.E0   == 18200f0
 
-        cdm_nounits = ADLChargeDriftModel(joinpath(get_path_to_example_config_files(), "ADLChargeDriftModel/drift_velocity_config_nounits.yaml"))
-        @test cdm0.electrons == cdm_nounits.electrons
-        @test cdm0.holes == cdm_nounits.holes
-        @test cdm0.crystal_orientation ≈ cdm_nounits.crystal_orientation
-
+        cdm0_inputunits = ADLChargeDriftModel(SolidStateDetectors.default_ADL_config_file)
+        @test cdm0.electrons == cdm0_inputunits.electrons
+        @test cdm0.holes == cdm0_inputunits.holes
     end
 
     @testset "Modify mobility parameters using keyword arguments" begin
@@ -403,4 +427,80 @@ end
             end
         end
     end
+end
+
+struct OutsideTestVolume{T} <: SolidStateDetectors.AbstractVirtualVolume{T} end
+Base.in(::CartesianPoint{T}, ::OutsideTestVolume{T}) where {T} = false
+
+@testset "Virtual volumes" begin
+    struct DummyGeom end
+    Base.in(::SolidStateDetectors.AbstractCoordinatePoint{T}, ::DummyGeom) where {T} = true
+    struct DummyVV{T} <: SolidStateDetectors.AbstractVirtualVolume{T}
+        geometry::DummyGeom
+    end
+    pt = CartesianPoint{Float64}(0, 0, 0)
+    @test in(pt, DummyVV{Float64}(DummyGeom()))
+end
+
+
+@testset "_calculate_signal" begin
+    # Test that the function accepts AbstractVector{CartesianPoint{T}} and AbstractVector{T}
+    model = NoChargeTrappingModel{T}()
+    path = [CartesianPoint{T}(0.0, 0.0, 0.0), CartesianPoint{T}(0.1, 0.0, 0.0)]
+    times = T[0.0, 1.0]
+    wpot = SolidStateDetectors.interpolated_scalarfield(sim.weighting_potentials[1])
+    
+    signal = SolidStateDetectors._calculate_signal(model, path, times, one(T), wpot, SolidStateDetectors.get_coordinate_system(sim))
+    @test signal isa Vector{T}
+    @test length(signal) == length(times)
+end
+
+@testset "Modulate Drift Vector" begin
+    T = Float64
+    sv = CartesianVector{T}(1,2,3)
+    pt = CartesianPoint{T}(0,0,0)
+
+    example_primitive_dir = joinpath(@__DIR__, "../examples/example_primitive_files")
+    geom = SolidStateDetectors.ConstructiveSolidGeometry.Geometry(T, joinpath(example_primitive_dir, "Box.yaml"))
+
+    arb_vol = SolidStateDetectors.ArbitraryDriftModificationVolume{T}("arb", 1, geom)
+    @test_throws ErrorException SolidStateDetectors.modulate_driftvector(sv, pt, [arb_vol])
+
+    step_vectors = [CartesianVector{T}(1,0,0), CartesianVector{T}(0,1,0)]
+    current_pos  = [pt, pt]
+    @test_throws ErrorException SolidStateDetectors._modulate_driftvectors!(step_vectors, current_pos, [arb_vol])
+
+    empty_vdv = SolidStateDetectors.AbstractVirtualVolume{T}[]
+    @test SolidStateDetectors.modulate_driftvector(sv, pt, empty_vdv) == sv
+
+    result = SolidStateDetectors.modulate_driftvector(sv, pt, [OutsideTestVolume{T}()])
+    @test result == sv
+
+    step_vectors = [CartesianVector{T}(1,0,0), CartesianVector{T}(0,1,0)]
+    current_pos  = [pt, pt]
+    SolidStateDetectors._modulate_driftvectors!(step_vectors, current_pos, [OutsideTestVolume{T}()])
+    @test step_vectors == [CartesianVector{T}(1,0,0), CartesianVector{T}(0,1,0)]
+
+    dead_vol = SolidStateDetectors.DeadVolume{T, typeof(geom)}("dead", geom)
+    result = SolidStateDetectors.modulate_driftvector(sv, pt, dead_vol)
+    @test result == CartesianVector{T}(0,0,0)
+
+    result = SolidStateDetectors.modulate_driftvector(sv, pt, missing)
+    @test result == sv
+end
+
+@timed_testset "ADL2016 zero-field guard" begin
+    cdm2016 = ADL2016ChargeDriftModel(T = T)
+    @test getVe(zero(SVector{3, T}), cdm2016) == zero(SVector{3, T})
+    @test getVh(zero(SVector{3, T}), cdm2016) == zero(SVector{3, T})
+end
+
+@timed_testset "Simple drift models: numeric velocities" begin
+    fv = SVector{3, T}(100, -200, 300)
+    efcdm = ElectricFieldChargeDriftModel{T}()
+    @test getVe(fv, efcdm) == -fv
+    @test getVh(fv, efcdm) == fv
+    icdm = IsotropicChargeDriftModel{T}()
+    @test getVe(fv, icdm) ≈ -icdm.μ_e * fv
+    @test getVh(fv, icdm) ≈ icdm.μ_h * fv
 end

@@ -1,11 +1,14 @@
 function set_passive_or_contact_points(point_types::Array{PointType, 3}, potential::Array{T, 3},
                         grid::CylindricalGrid{T}, obj, pot::T, use_nthreads::Int = 1) where {T}
     if !isnan(pot)
+        bs_c, bs_r = ConstructiveSolidGeometry.bounding_sphere(obj)
+        bs_r2::T = bs_r^2
         @onthreads 1:use_nthreads for iz in workpart(axes(potential, 3), 1:use_nthreads, Base.Threads.threadid())
             @inbounds for iφ in axes(potential, 2)
                 for ir in axes(potential, 1)
                     pt::CylindricalPoint{T} = CylindricalPoint{T}( grid.axes[1].ticks[ir], grid.axes[2].ticks[iφ], grid.axes[3].ticks[iz] )
-                    if pt in obj
+                    cpt::CartesianPoint{T} = CartesianPoint(pt)
+                    if distance_squared(cpt, bs_c) <= bs_r2 && cpt in obj
                         potential[ ir, iφ, iz ] = pot
                         point_types[ ir, iφ, iz ] = zero(PointType)
                     end
@@ -22,22 +25,26 @@ function set_point_types_and_fixed_potentials!(point_types::Array{PointType, 3},
         use_nthreads::Int = Base.Threads.nthreads(),
         not_only_paint_contacts::Val{NotOnlyPaintContacts} = Val{true}(),
         paint_contacts::Val{PaintContacts} = Val{true}())::Nothing where {T <: SSDFloat, NotOnlyPaintContacts, PaintContacts}
-
+    
+    sc_bs_c, sc_bs_r = ConstructiveSolidGeometry.bounding_sphere(det.semiconductor.geometry)
+    sc_bs_r2::T = sc_bs_r^2
     @onthreads 1:use_nthreads for iz in workpart(axes(potential, 3), 1:use_nthreads, Base.Threads.threadid())
         @inbounds for iφ in axes(potential, 2)
             for ir in axes(potential, 1)
                 pt::CylindricalPoint{T} = CylindricalPoint{T}( grid.axes[1].ticks[ir], grid.axes[2].ticks[iφ], grid.axes[3].ticks[iz] )
-                if in(pt, det.semiconductor)
+                cpt::CartesianPoint{T} = CartesianPoint(pt)
+                if distance_squared(cpt, sc_bs_c) <= sc_bs_r2 && in(cpt, det.semiconductor)
                     point_types[ ir, iφ, iz ] += pn_junction_bit
                 end
             end
         end
     end
     isEP = ismissing(weighting_potential_contact_id)
+
     if !ismissing(det.passives)
         for passive in det.passives
             pot::T = isEP ? passive.potential : (isnan(passive.potential) ? passive.potential : zero(T))
-            set_passive_or_contact_points(point_types, potential, grid, passive.geometry, pot, use_nthreads)                              
+            set_passive_or_contact_points(point_types, potential, grid, passive.geometry, pot, use_nthreads)
         end
     end
     if NotOnlyPaintContacts
@@ -60,6 +67,8 @@ end
 
 function fill_ρimp_ϵ_ρfix(ρ_eff_imp_tmp::Array{T}, ϵ::Array{T}, ρ_eff_fix_tmp::Array{T}, 
     ::Type{Cylindrical}, mpz::Vector{T}, mpφ::Vector{T}, mpr::Vector{T}, axr::Vector{T}, use_nthreads::Int, obj) where {T}
+    bs_c, bs_r = ConstructiveSolidGeometry.bounding_sphere(obj.geometry)
+    bs_r2::T = bs_r^2
     @inbounds begin
         @onthreads 1:use_nthreads for iz in workpart(axes(ϵ, 3), 1:use_nthreads, Base.Threads.threadid())
             pos_z::T = mpz[iz]
@@ -69,7 +78,8 @@ function fill_ρimp_ϵ_ρfix(ρ_eff_imp_tmp::Array{T}, ϵ::Array{T}, ρ_eff_fix_
                     pos_r::T = mpr[ir]
                     if (ir == 1 && axr[1] == 0) pos_r = axr[2] * 0.5 end
                     pt::CylindricalPoint{T} = CylindricalPoint{T}(pos_r, pos_φ, pos_z)
-                    if pt in obj
+                    cpt::CartesianPoint{T} = CartesianPoint(pt)
+                    if distance_squared(cpt, bs_c) <= bs_r2 && cpt in obj
                         ρ_eff_imp_tmp[ir, iφ, iz]::T, ϵ[ir, iφ, iz]::T, ρ_eff_fix_tmp[ir, iφ, iz]::T = get_ρimp_ϵ_ρfix(pt, obj)
                     end
                 end
@@ -117,7 +127,7 @@ function PotentialCalculationSetup(det::SolidStateDetector{T}, grid::Cylindrical
             end
             Δhmprr::Vector{T} = mpr[2:end] - axr # distances between midpoints and real grid points (half distances -> h), needed for weights wrr, wrl, ... & dV (volume element)
             Δhmprl::Vector{T} = axr - mpr[1:end - 1]
-            wrr::Vector{T} = Δmpr_inv .* Δhmprr # weights for epislon_r adding
+            wrr::Vector{T} = Δmpr_inv .* Δhmprr # weights for epsilon_r adding
             wrl::Vector{T} = Δmpr_inv .* Δhmprl
             if r0_handling wrl[1]::T = 1 - wrr[1] end
             wr::Array{T, 2} = zeros(T, 6, length(wrr))
@@ -143,7 +153,7 @@ function PotentialCalculationSetup(det::SolidStateDetector{T}, grid::Cylindrical
             Δmpφ_inv::Vector{T} = inv.(Δmpφ)
             Δhmpφr::Vector{T} = mpφ[2:end] - axφ # distances between midpoints and real grid points (half distances -> h), needed for weights wrr, wrl, ... & dV (volume element)
             Δhmpφl::Vector{T} = axφ - mpφ[1:end - 1]
-            wφr::Vector{T} = Δmpφ_inv .* Δhmpφr # weights for epislon_r adding
+            wφr::Vector{T} = Δmpφ_inv .* Δhmpφr # weights for epsilon_r adding
             wφl::Vector{T} = Δmpφ_inv .* Δhmpφl
             wφ::Array{T, 2} = zeros(T, 6, length(wφr) + 1)
             wφ[1, 1:length(wφr)] = wφr
@@ -167,7 +177,7 @@ function PotentialCalculationSetup(det::SolidStateDetector{T}, grid::Cylindrical
             Δmpz_inv::Vector{T} = inv.(Δmpz)
             Δhmpzr::Vector{T} = mpz[2:end] - axz # distances between midpoints and real grid points (half distances -> h), needed for weights wrr, wrl, ... & dV (volume element)
             Δhmpzl::Vector{T} = axz - mpz[1:end - 1]
-            wzr::Vector{T} = Δmpz_inv .* Δhmpzr # weights for epislon_r adding
+            wzr::Vector{T} = Δmpz_inv .* Δhmpzr # weights for epsilon_r adding
             wzl::Vector{T} = Δmpz_inv .* Δhmpzl
             wz::Array{T, 2} = zeros(T, 4, length(wzr) + 1)
             wz[1, 1:length(wzr)] = wzr
@@ -353,8 +363,8 @@ function PotentialCalculationSetup(det::SolidStateDetector{T}, grid::Cylindrical
 
                         volume_weight = wrr_eps * Δr_ext_inv[ ir] * mpr[ ir] * 2π * Δmpz[inz]
                         volume_weight += wrl_eps * Δr_ext_inv[inr] * mpr[inr] * Δmpφ[inφ] * Δmpz[inz]
-                        volume_weight += wφr_eps * r_inv[inr] * 0.15915494f0 * Δmpr[inr] * Δmpz[inz]
-                        volume_weight += wφl_eps * r_inv[inr] * 0.15915494f0 * Δmpr[inr] * Δmpz[inz]
+                        volume_weight += wφr_eps * r_inv[inr] * inv(T(2π)) * Δmpr[inr] * Δmpz[inz]
+                        volume_weight += wφl_eps * r_inv[inr] * inv(T(2π)) * Δmpr[inr] * Δmpz[inz]
                         volume_weight += wzr_eps * Δz_ext_inv[ iz] * 2π * Δmpr_squared[inr]
                         volume_weight += wzl_eps * Δz_ext_inv[inz] * 2π * Δmpr_squared[inr]
 

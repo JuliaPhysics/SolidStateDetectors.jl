@@ -5,13 +5,17 @@ using Unitful
 T = Float32
 
 @testset "Test depletion estimation" begin
-    sim = Simulation{T}("BEGe_01.yaml")
-    calculate_electric_potential!(sim, refinement_limits=0.01)
+    sim = Simulation{T}(joinpath(@__DIR__, "test_config_files", "BEGe_01.yaml"))
+    timed_calculate_electric_potential!(sim, refinement_limits=0.01)
+    # without depletion handling the depletion state is unknown: is_depleted warns,
+    # and estimate_depletion_voltage refuses to use it as a safety check
+    @test (@test_logs (:warn, r"depletion handling") is_depleted(sim.point_types))
+    @test_throws AssertionError estimate_depletion_voltage(sim)
     id = SolidStateDetectors.determine_bias_voltage_contact_id(sim.detector)
     calculate_weighting_potential!(sim, id, refinement_limits=0.01)
     SolidStateDetectors._adapt_weighting_potential_to_electric_potential_grid!(
         sim, id)
-    U_est = estimate_depletion_voltage(sim) # around 2600
+    U_est = estimate_depletion_voltage(sim, check_for_depletion=false) # around 2600
     ΔU = 50u"V"
     # simulate over and under depletion voltage
     U₋ = U_est - ΔU
@@ -51,7 +55,7 @@ T = Float32
     # The depletion voltage is linear in the impurity density: doubling the impurities should double it.
     # Use a fresh simulation so `sim` keeps its state for the tests below. The search range is widened
     # since the doubled depletion voltage lies outside the default range given by the contact potentials.
-    sim_2x = Simulation{T}(joinpath(@__DIR__, "BEGe_01.yaml"))
+    sim_2x = Simulation{T}(joinpath(@__DIR__, "test_config_files", "BEGe_01.yaml"))
     sim_2x.detector = SolidStateDetector(sim_2x.detector, 2 * sim_2x.detector.semiconductor.impurity_density_model)
     timed_calculate_electric_potential!(sim_2x, refinement_limits=0.01)
     U_est_2x = timed_estimate_depletion_voltage(sim_2x, T(ustrip(u"V", 3 * U_est)), T(0), check_for_depletion = false)
@@ -59,7 +63,7 @@ T = Float32
     # The depletion voltage is linear in the impurity density: doubling the impurities should double it.
     # Use a fresh simulation so `sim` keeps its state for the tests below. The search range is widened
     # since the doubled depletion voltage lies outside the default range given by the contact potentials.
-    sim_2x = Simulation{T}(joinpath(@__DIR__, "BEGe_01.yaml"))
+    sim_2x = Simulation{T}(joinpath(@__DIR__, "test_config_files", "BEGe_01.yaml"))
     sim_2x.detector = SolidStateDetector(sim_2x.detector, 2 * sim_2x.detector.semiconductor.impurity_density_model)
     timed_calculate_electric_potential!(sim_2x, refinement_limits=0.01)
     U_est_2x = timed_estimate_depletion_voltage(sim_2x, T(ustrip(u"V", 3 * U_est)), T(0), check_for_depletion = false)
@@ -88,7 +92,7 @@ T = Float32
     @test abs(estimate_depletion_voltage(sim, check_for_depletion = false, verbose = false) - dep_sim) < 5u"V"
 
     # Finally, compare to fresh simulation which is changed manually
-    sim_fresh = Simulation{T}(joinpath(@__DIR__, "BEGe_01.yaml"))
+    sim_fresh = Simulation{T}(joinpath(@__DIR__, "test_config_files", "BEGe_01.yaml"))
     sim_fresh.detector = SolidStateDetector(sim_fresh.detector, contact_id = id, contact_potential = bias_target)
     sim_fresh.detector = SolidStateDetector(sim_fresh.detector, sim.detector.semiconductor.impurity_density_model)
     timed_calculate_electric_potential!(sim_fresh, refinement_limits = 0.01, depletion_handling = true)

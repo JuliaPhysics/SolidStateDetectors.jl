@@ -82,8 +82,8 @@ end
 end
 
 @timed_testset "Test boule impurity densities and corrections" begin
-    sim = Simulation{T}("BEGe_01.yaml")
 
+    sim = Simulation{T}(joinpath(@__DIR__, "test_config_files", "BEGe_01.yaml"))
     @test SolidStateDetectors.get_impurity_density(sim.detector.semiconductor.impurity_density_model, CylindricalPoint{T}(0,0,0)) == T(0.8*T(SolidStateDetectors.to_internal_units(-5e9u"cm^-3")) + T(SolidStateDetectors.to_internal_units(-5e8u"cm^-3")))
 
     det_z0 = T(0.12)
@@ -96,7 +96,7 @@ end
 
     @test det_ρ0 == boule_ρ0 + boule_gradient * det_z0
 
-    sim2 = Simulation{T}("BEGe_02.yaml")
+    sim2 = Simulation{T}(joinpath(@__DIR__, "test_config_files", "BEGe_02.yaml"))
 
     @test sim.detector.semiconductor.impurity_density_model == sim2.detector.semiconductor.impurity_density_model
 
@@ -118,12 +118,24 @@ end
     @test det_ρ0 == boule_ρ0 + boule_gradient * det_z0 + boule_n * exp((det_z0 - boule_l)/boule_m)
 
     timed_calculate_electric_potential!(sim, refinement_limits=0.01)
-    U_est = timed_estimate_depletion_voltage(sim)
+    U_est = timed_estimate_depletion_voltage(sim, check_for_depletion = false)
 
     idm_spline = SplineBouleImpurityDensity{T}(zimp, yimp, det_z0)
     sim.detector = SolidStateDetector(sim.detector, idm_spline)
     timed_calculate_electric_potential!(sim, refinement_limits=0.01)
-    U_est_spline = timed_estimate_depletion_voltage(sim)
+    U_est_spline = timed_estimate_depletion_voltage(sim, check_for_depletion = false)
 
     @test isapprox(U_est, U_est_spline; atol=10u"V")
+end
+
+@testset "Charge density types" begin
+    # Test get_charge_density accepts AbstractCoordinatePoint
+    lcd = SolidStateDetectors.LinearChargeDensity{Float32}((1f0, 0f0, 0f0), (0f0, 1f0, 0f0))
+    ccd = SolidStateDetectors.CylindricalChargeDensity{Float32}((2f0, 0f0, 0f0), (1f0, 0f0, -1f0))
+
+    cart_pt = CartesianPoint{Float32}(0.5f0, 0.0f0, 2f0)
+    cyl_pt = CylindricalPoint{Float32}(0.5f0, 0.0f0, 1f0)
+
+    @test @inferred(SolidStateDetectors.get_charge_density(lcd, cart_pt)) isa Float32
+    @test @inferred(SolidStateDetectors.get_charge_density(ccd, cyl_pt)) isa Float32
 end
