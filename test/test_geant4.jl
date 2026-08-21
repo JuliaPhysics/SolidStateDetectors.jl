@@ -64,6 +64,9 @@ end
     source = MonoenergeticSource("gamma", 2.615u"MeV", CartesianPoint(0.04, 0, 0.05), CartesianVector(-1,0,0))
     app = Geant4.G4JLApplication(sim, source)
 
+    # Test G4JLElectricField throws an ArgumentError if sim.electric_field is missing
+    @test_throws ArgumentError Geant4.G4JLElectricField(sim)
+
     # Simulate Geant4 events
     N = 100
     evts = run_geant4_simulation(app, N)
