@@ -30,7 +30,7 @@ jobs:
         run: julia -e 'using Pkg; Pkg.Registry.add("General"); Pkg.Registry.add(Pkg.RegistrySpec(url = "https://github.com/legend-exp/LegendJuliaRegistry"))'
         shell: bash
       - name: Fix dependencies for Downgrade tests # GPUArrays (and thus Adapt and StructArrays) for JLArrays ≥ 0.2, JSON and CSV for Geant4 ≥ 0.3.1
-        run: julia --project=. -e 'using Pkg; Pkg.compat("GPUArrays", "11.3.0"); Pkg.compat("JSON", "1.8.0"); Pkg.add(name = "CSV", version = "0.10.13"); Pkg.compat("CSV", "0.10.13"); Pkg.compat("Adapt", "4"); Pkg.add(name = "StructArrays", version = "0.6.20"); Pkg.compat("StructArrays", "0.6.20")'
+        run: julia --project=. -e 'using Pkg; Pkg.compat("GPUArrays", "11.3.0, 12"); Pkg.compat("JSON", "1.8.0"); Pkg.add(name = "CSV", version = "0.10.13"); Pkg.compat("CSV", "0.10.13"); Pkg.compat("Adapt", "4"); Pkg.add(name = "StructArrays", version = "0.6.20"); Pkg.compat("StructArrays", "0.6.20")'
         shell: bash
       - name: Downgrade NearestNeighbors # Temporary fix: this is needed to work with older versions of StaticArrays
         run: julia --project=. -e 'using Pkg; Pkg.add(name = "NearestNeighbors", version = "0.4.13"); Pkg.compat("NearestNeighbors", "0.4.13")'
