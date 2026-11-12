@@ -58,4 +58,106 @@ function SolidStateDetectors.simulate_waveforms( mcevents::TypedTables.Table, si
     end    
 end
 
+
+# Add support for reading and writing CartesianPoint and CylindricalPoint using LegendHDF5IO.
+# LegendHDF5IO v0.2 registers datatype names with `register_datatype!`, v0.1 through its
+# datatype dictionary and `datatype_to_string`:
+if isdefined(LegendHDF5IO, :register_datatype!)
+    function __init__()
+        LegendHDF5IO.register_datatype!("cartesianpoint", CartesianPoint)
+        LegendHDF5IO.register_datatype!("cylindricalpoint", CylindricalPoint)
+    end
+else
+    function __init__()
+        LegendHDF5IO._datatype_dict["cartesianpoint"] = CartesianPoint
+        LegendHDF5IO._datatype_dict["cylindricalpoint"] = CylindricalPoint
+    end
+
+    LegendHDF5IO.datatype_to_string(::Type{<:CartesianPoint}) = "cartesianpoint"
+    LegendHDF5IO.datatype_to_string(::Type{<:CylindricalPoint}) = "cylindricalpoint"
+end
+
+
+
+# support writing points to HDF5 file using LH5Array
+function LegendHDF5IO.create_entry(parent::LegendHDF5IO.LHDataStore, name::AbstractString, 
+    pt::T; kwargs...) where {T <: SolidStateDetectors.AbstractCoordinatePoint}
+    LegendHDF5IO.create_entry(parent, name, getindex.(Ref(pt), 1:3); kwargs...)
+    LegendHDF5IO.setdatatype!(parent.data_store[name], T)
+    return nothing
+end
+
+function LegendHDF5IO.LH5Array(ds::LegendHDF5IO.HDF5.Dataset, T::Type{<:SolidStateDetectors.AbstractCoordinatePoint})
+    T(read(ds) .* LegendHDF5IO.getunits(ds)...)
+end
+
+# support writing arrays of points to HDF5 file using LH5Array
+function LegendHDF5IO.create_entry(parent::LegendHDF5IO.LHDataStore, name::AbstractString, 
+    pts::T; kwargs...) where {T <: AbstractVector{<:SolidStateDetectors.AbstractCoordinatePoint}}
+    LegendHDF5IO.create_entry(parent, name, VectorOfVectors([getindex.(Ref(pt), 1:3) for pt in pts]); kwargs...)
+    LegendHDF5IO.setdatatype!(parent.data_store[name], T)
+    return nothing
+end
+
+function LegendHDF5IO.LH5Array(ds::LegendHDF5IO.HDF5.Group, T::Type{<:AbstractVector{<:CartesianPoint}})
+    data = LegendHDF5IO.LH5Array(ds, VectorOfVectors)
+    Vector([CartesianPoint(d...) for d in data])
+end
+
+function LegendHDF5IO.LH5Array(ds::LegendHDF5IO.HDF5.Group, T::Type{<:AbstractVector{<:CylindricalPoint}})
+    data = LegendHDF5IO.LH5Array(ds, VectorOfVectors)
+    Vector([CylindricalPoint(d...) for d in data])
+end
+
+# support writing points to HDF5 file using readdata/writedata
+function LegendHDF5IO.writedata(
+    output::LegendHDF5IO.HDF5.H5DataStore, name::AbstractString,
+    pt::SolidStateDetectors.AbstractCoordinatePoint,
+    fulldatatype::DataType = typeof(pt)
+)
+    data = getindex.(Ref(pt), 1:3)
+    LegendHDF5IO.writedata(output, name, data, fulldatatype)
+end
+
+function LegendHDF5IO.readdata(
+    input::LegendHDF5IO.HDF5.H5DataStore, name::AbstractString,
+    fulldatatype::Type{T}
+) where {T <: SolidStateDetectors.AbstractCoordinatePoint}
+    data = LegendHDF5IO.readdata(input, name, Vector)
+    T(data...)
+end
+
+
+# support writing arrays of points to HDF5 file using readdata/writedata
+function LegendHDF5IO.writedata(
+    output::LegendHDF5IO.HDF5.H5DataStore, name::AbstractString,
+    pts::AbstractVector{<:SolidStateDetectors.AbstractCoordinatePoint},
+    fulldatatype::DataType = typeof(pts)
+)
+    data = VectorOfVectors([getindex.(Ref(pt), 1:3) for pt in pts])
+    LegendHDF5IO.writedata(output, name, data, fulldatatype)
+    LegendHDF5IO.setdatatype!(output[name], fulldatatype)
+    return nothing
+end
+
+function LegendHDF5IO.readdata(
+    input::LegendHDF5IO.HDF5.H5DataStore, name::AbstractString,
+    fulldatatype::Type{T}
+) where {T <:AbstractVector{<:CartesianPoint}}
+    data = LegendHDF5IO.readdata(input, name, VectorOfVectors)
+    output = [CartesianPoint(d...) for d in data]
+    @assert output isa T
+    return output
+end
+
+function LegendHDF5IO.readdata(
+    input::LegendHDF5IO.HDF5.H5DataStore, name::AbstractString,
+    fulldatatype::Type{T}
+) where {T <:AbstractVector{<:CylindricalPoint}}
+    data = LegendHDF5IO.readdata(input, name, VectorOfVectors)
+    output = [CylindricalPoint(d...) for d in data]
+    @assert output isa T
+    return output
+end
+
 end # module LegendHDF5IO
