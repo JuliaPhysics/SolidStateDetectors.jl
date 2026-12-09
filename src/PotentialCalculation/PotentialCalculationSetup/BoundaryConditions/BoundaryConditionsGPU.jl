@@ -101,6 +101,12 @@ function apply_boundary_conditions!(pcs::PotentialCalculationSetup{T, Cylindrica
     rbi::Int = even_points ? rb_even::Int : rb_odd::Int
     rbpot = pcs.potential
     if !only_2d
+        axφ = pcs.grid.axes[2]
+        LB, RB, _, _ = get_boundary_types(axφ)
+        if !((LB == RB == :periodic   && axφ.interval isa Interval{:closed, :open, T}) ||
+             (LB == RB == :reflecting && axφ.interval isa Interval{:closed, :closed, T}))
+            throw(ArgumentError("The boundary types of the φ-axis in the potential calculation on a cylindrical grid need to be either double-periodic or double-reflecting"))
+        end
         apply_boundary_conditions_at_r0!(rbpot, rbi, size(pcs.ϵ_r, 3) - 1, pcs.geom_weights[2], update_even_points)
     end
     # red-black dimension order is (z, φ, r)

@@ -14,6 +14,12 @@ function apply_boundary_conditions_on_φ_axis!(  rbpot::AbstractArray{T, 4}, rbi
     nothing
 end
 
+# Fallback method
+function apply_boundary_conditions_on_φ_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, 
+                                                ax::DiscreteAxis{T}, int::Interval)::Nothing where {T}
+    throw(ArgumentError("The boundary types of the φ-axis in the potential calculation on a cylindrical grid need to be either double-periodic or double-reflecting"));
+end
+
 
 function apply_boundary_conditions_on_r_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :r0, :infinite}, int::Interval{:closed, :closed, T},
                                                 grid_boundary_factors::NTuple{2, T})::Nothing where {T}

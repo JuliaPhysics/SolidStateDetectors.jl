@@ -153,6 +153,14 @@ end
     end
 end
 
+@testset "Throw ArgumentError on unsupported φ boundary types" begin
+    A = fresh_rbpot()
+    ax = cc_ax(:fixed, :fixed)
+    @test_throws ArgumentError apply_boundary_conditions_on_φ_axis!(A, 1, ax, ax.interval)
+    ax = cc_ax(:periodic, :periodic)   # periodic, but on a closed interval
+    @test_throws ArgumentError apply_boundary_conditions_on_φ_axis!(A, 1, ax, ax.interval)
+end
+
 @testset "r0 axis kernel matches the CPU broadcast implementation" begin
     # dim order (z, φ, r): 6 compressed z rows ⇒ up to 8 real z planes,
     # φ columns 1..5 (plus ghosts), the axis ring lives at r-row 2
