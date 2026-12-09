@@ -100,10 +100,7 @@ axis_for(bl, br) = bl === :periodic ? co_ax(bl, br) : cc_ax(bl, br)
         end
     end
     @testset "non-compressed Cartesian z" begin
-        # the mixed infinite/reflecting combinations have no z-axis methods
-        # (see issue #617), so only the implemented ones are pinned here
         for (key, writes) in noncompressed_writes(8)
-            key in ((:infinite, :reflecting), (:reflecting, :infinite)) && continue
             A = fresh_rbpot()
             ax = axis_for(key...)
             apply_boundary_conditions_on_z_axis!(A, 1, ax, ax.interval, GBF)
@@ -142,6 +139,13 @@ end
         ax = axis_for(key...)
         apply_boundary_conditions_on_y_axis!(A, 1, ax, ax.interval, GBF)
         B = apply_op_pair!(fresh_rbpot(), 2, _ghost_ops(ax, 7, GBF))
+        @test A == B
+    end
+    for (key, _) in noncompressed_writes(8)
+        A = fresh_rbpot()
+        ax = axis_for(key...)
+        apply_boundary_conditions_on_z_axis!(A, 1, ax, ax.interval, GBF)
+        B = apply_op_pair!(fresh_rbpot(), 3, _ghost_ops(ax, 8, GBF))
         @test A == B
     end
     for (key, _) in r_axis_writes(8)
