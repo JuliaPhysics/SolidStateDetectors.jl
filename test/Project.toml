@@ -23,6 +23,6 @@ Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [compat]
 Geant4 = "0.3.1"
-JLArrays = "0.2, 0.3"
+JLArrays = "0.2, 0.3, 0.4, 0.5"
 LegendDataTypes = "0.1.3"
 LegendHDF5IO = "0.1, 0.2"
