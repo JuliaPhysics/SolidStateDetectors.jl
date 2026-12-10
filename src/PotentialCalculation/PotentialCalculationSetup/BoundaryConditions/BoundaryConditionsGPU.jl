@@ -88,11 +88,11 @@ end
 
 function _apply_faces_bc!(rbpot::GPUArrays.AbstractGPUArray{T, 4}, rbi::Int,
         ops1::NTuple{2, _GhostFaceOp{T}}, ops2::NTuple{2, _GhostFaceOp{T}}, ops3::NTuple{2, _GhostFaceOp{T}}) where {T}
-    kern = faces_bc_kernel!(_ka_get_backend(rbpot))
+    kernel = faces_bc_kernel!(_ka_get_backend(rbpot))
     n1, n2, n3 = size(rbpot, 1), size(rbpot, 2), size(rbpot, 3)
-    kern(rbpot, rbi,
+    _ka_synchronize(kernel, kernel(rbpot, rbi,
         ops1[1]..., ops1[2]..., ops2[1]..., ops2[2]..., ops3[1]..., ops3[2]...,
-        ndrange = (max(n1, n2), max(n2, n3)))
+        ndrange = (max(n1, n2), max(n2, n3))))
     nothing
 end
 
