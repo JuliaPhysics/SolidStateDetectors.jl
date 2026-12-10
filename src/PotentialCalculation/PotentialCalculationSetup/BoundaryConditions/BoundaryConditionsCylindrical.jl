@@ -83,8 +83,8 @@ function apply_boundary_conditions_at_r0!(
     gw::AbstractArray{T},
     update_even_points::Val{even_points}
     ) where {T, even_points}
-    kern = r0_bc_kernel!(_ka_get_backend(rbpot))
-    kern(rbpot, rbi, nnz, gw, even_points, ndrange = rbidx(nnz) - 1)
+    kernel = r0_bc_kernel!(_ka_get_backend(rbpot))
+    _ka_synchronize(kernel, kernel(rbpot, rbi, nnz, gw, even_points, ndrange = rbidx(nnz) - 1))
     nothing
 end
 
