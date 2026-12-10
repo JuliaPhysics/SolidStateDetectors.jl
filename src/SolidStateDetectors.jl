@@ -15,7 +15,6 @@ using Format
 using Interpolations
 using IntervalSets
 using JSON
-using KernelAbstractions
 using LaTeXStrings
 using LightXML
 using ParallelProcessingTools
@@ -29,8 +28,6 @@ using StatsBase
 using Unitful
 using UnitfulAtomic
 using YAML
-
-include("ka_compat.jl")
 
 include("ConstructiveSolidGeometry/ConstructiveSolidGeometry.jl")
 using .ConstructiveSolidGeometry
@@ -59,6 +56,10 @@ import IntervalSets
 import OrderedCollections
 import Tables
 import TypedTables
+
+import KernelAbstractions
+import KernelAbstractions: @kernel, @index, @Const
+include("ka_compat.jl")
 
 import Base: size, sizeof, length, getindex, setindex!, axes, getproperty, broadcast,
              range, ndims, eachindex, enumerate, iterate, IndexStyle, eltype, in, convert,

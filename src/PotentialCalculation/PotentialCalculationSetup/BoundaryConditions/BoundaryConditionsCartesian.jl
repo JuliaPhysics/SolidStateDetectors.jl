@@ -1,6 +1,6 @@
 function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :infinite, :fixed}, int::Interval{:closed, :closed, T},
                                                 grid_boundary_factors::NTuple{2, T})::Nothing where {T}
-    rbpot[:, :, 1, rbi] .= grid_boundary_factors[1] .* view(rbpot, :, :, 2, rbi) # infinity boundaries in r
+    rbpot[:, :, 1, rbi] .= grid_boundary_factors[1] .* view(rbpot, :, :, 2, rbi)
     nothing
 end
 function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :infinite, :infinite}, int::Interval{:closed, :closed, T},
@@ -11,23 +11,35 @@ function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi:
 end
 function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :reflecting, :fixed}, int::Interval{:closed, :closed, T},
                                                 grid_boundary_factors::NTuple{2, T})::Nothing where {T}
-    rbpot[:, :, 1, rbi] .= view(rbpot, :, :, 3, rbi) # infinity boundaries in r
+    rbpot[:, :, 1, rbi] .= view(rbpot, :, :, 3, rbi)
     nothing
 end
 function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :fixed, :infinite}, int::Interval{:closed, :closed, T},
                                                 grid_boundary_factors::NTuple{2, T})::Nothing where {T}
-    rbpot[:, :, end, rbi] .= grid_boundary_factors[2] .* view(rbpot, :, :, size(rbpot, 3) - 1, rbi) # infinity boundaries in r
+    rbpot[:, :, end, rbi] .= grid_boundary_factors[2] .* view(rbpot, :, :, size(rbpot, 3) - 1, rbi)
     nothing
 end
 function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :fixed, :reflecting}, int::Interval{:closed, :closed, T},
                                                 grid_boundary_factors::NTuple{2, T})::Nothing where {T}
-    rbpot[:, :, end, rbi] .= view(rbpot, :, :, size(rbpot, 3) - 2, rbi) # infinity boundaries in r
+    rbpot[:, :, end, rbi] .= view(rbpot, :, :, size(rbpot, 3) - 2, rbi)
     nothing
 end
 function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :reflecting, :reflecting}, int::Interval{:closed, :closed, T},
                                                 grid_boundary_factors::NTuple{2, T})::Nothing where {T}
     rbpot[:, :, 1, rbi] .= view(rbpot, :, :, 3, rbi) 
     rbpot[:, :, end, rbi] .= view(rbpot, :, :, size(rbpot, 3) - 2, rbi) 
+    nothing
+end
+function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :infinite, :reflecting}, int::Interval{:closed, :closed, T},
+                                                grid_boundary_factors::NTuple{2, T})::Nothing where {T}
+    rbpot[:, :,   1, rbi] .= grid_boundary_factors[1] .* view(rbpot, :, :, 2, rbi)
+    rbpot[:, :, end, rbi] .= view(rbpot, :, :, size(rbpot, 3) - 2, rbi)
+    nothing
+end
+function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :reflecting, :infinite}, int::Interval{:closed, :closed, T},
+                                                grid_boundary_factors::NTuple{2, T})::Nothing where {T}
+    rbpot[:, :,   1, rbi] .= view(rbpot, :, :, 3, rbi)
+    rbpot[:, :, end, rbi] .= grid_boundary_factors[2] .* view(rbpot, :, :, size(rbpot, 3) - 1, rbi)
     nothing
 end
 function apply_boundary_conditions_on_z_axis!(  rbpot::AbstractArray{T, 4}, rbi::Int, ax::DiscreteAxis{T, :fixed, :fixed}, int::Interval{:closed, :closed, T},
