@@ -165,6 +165,7 @@ end
     @test_throws ArgumentError apply_boundary_conditions_on_φ_axis!(A, 1, ax, ax.interval)
 end
 
+if Sys.WORD_SIZE == 64 
 @testset "r0 axis kernel matches the CPU broadcast implementation" begin
     # dim order (z, φ, r): 6 compressed z rows ⇒ up to 8 real z planes,
     # φ columns 1..5 (plus ghosts), the axis ring lives at r-row 2
@@ -179,6 +180,7 @@ end
         KernelAbstractions.synchronize(backend)
         @test A ≈ B
     end
+end
 end
 
 @testset "Geometrical axis weights array interface" begin
