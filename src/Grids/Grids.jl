@@ -19,6 +19,16 @@ See also [`DiscreteAxis`](@ref).
 """
 struct Grid{T, N, S <: AbstractCoordinateSystem, AT} <: AbstractGrid{T, N}
     axes::AT
+    function Grid{T,N,S,AT}(axes::AT) where {T, N, S <:AbstractCoordinateSystem, AT}
+        # Check that the φ-axis in a cylindrical grid has reasonable boundary types before creating the grid
+        if S == Cylindrical 
+            LB, RB, _, _ = get_boundary_types(axes[2])
+            if !(LB in (:periodic, :reflecting) && RB in (:periodic, :reflecting))
+                throw(ArgumentError("The boundary types of the φ-axis of a cylindrical grid need to be either periodic or reflecting"))
+            end
+        end
+        return new{T,N,S,AT}(axes)
+    end
 end
 
 const CartesianGrid{T, N} = Grid{T, N, Cartesian}
