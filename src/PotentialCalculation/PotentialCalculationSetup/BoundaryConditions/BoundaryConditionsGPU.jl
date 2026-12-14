@@ -64,7 +64,11 @@ _ghost_ops(::DiscreteAxis{T, :r0, :reflecting}, n::Int, gbf) where {T} =
 _ghost_ops(::DiscreteAxis{T, :r0, :fixed}, n::Int, gbf) where {T} =
     (_no_ghost_op(T), _no_ghost_op(T))
 
-@kernel function faces_bc_kernel!(rbpot, rbi::Int,
+# The SOR runs in the frame shifted by `gauge_ref_potential`, so `:infinite` faces decay
+# towards `Δ = boundary_ref_potential - gauge_ref_potential` instead of 0:
+# ghost = factor * (pot[source] - Δ) + Δ, as `_shift_axis_margin!` does on the CPU.
+# For factor 1 (reflecting, periodic) this reduces to ghost = pot[source].
+@kernel function faces_bc_kernel!(rbpot, rbi::Int, Δ,
         a1l::Bool, s1l::Int, f1l, a1r::Bool, s1r::Int, f1r,
         a2l::Bool, s2l::Int, f2l, a2r::Bool, s2r::Int, f2r,
         a3l::Bool, s3l::Int, f3l, a3r::Bool, s3r::Int, f3r)
@@ -72,25 +76,25 @@ _ghost_ops(::DiscreteAxis{T, :r0, :fixed}, n::Int, gbf) where {T} =
     n1 = size(rbpot, 1); n2 = size(rbpot, 2); n3 = size(rbpot, 3)
     @inbounds begin
         if i <= n1 && j <= n2
-            if a3l rbpot[i, j,  1, rbi] = f3l * rbpot[i, j, s3l, rbi] end
-            if a3r rbpot[i, j, n3, rbi] = f3r * rbpot[i, j, s3r, rbi] end
+            if a3l rbpot[i, j,  1, rbi] = f3l * (rbpot[i, j, s3l, rbi] - Δ) + Δ end
+            if a3r rbpot[i, j, n3, rbi] = f3r * (rbpot[i, j, s3r, rbi] - Δ) + Δ end
         end
         if i <= n1 && j <= n3
-            if a2l rbpot[i,  1, j, rbi] = f2l * rbpot[i, s2l, j, rbi] end
-            if a2r rbpot[i, n2, j, rbi] = f2r * rbpot[i, s2r, j, rbi] end
+            if a2l rbpot[i,  1, j, rbi] = f2l * (rbpot[i, s2l, j, rbi] - Δ) + Δ end
+            if a2r rbpot[i, n2, j, rbi] = f2r * (rbpot[i, s2r, j, rbi] - Δ) + Δ end
         end
         if i <= n2 && j <= n3
-            if a1l rbpot[ 1, i, j, rbi] = f1l * rbpot[s1l, i, j, rbi] end
-            if a1r rbpot[n1, i, j, rbi] = f1r * rbpot[s1r, i, j, rbi] end
+            if a1l rbpot[ 1, i, j, rbi] = f1l * (rbpot[s1l, i, j, rbi] - Δ) + Δ end
+            if a1r rbpot[n1, i, j, rbi] = f1r * (rbpot[s1r, i, j, rbi] - Δ) + Δ end
         end
     end
 end
 
-function _apply_faces_bc!(rbpot::GPUArrays.AbstractGPUArray{T, 4}, rbi::Int,
+function _apply_faces_bc!(rbpot::GPUArrays.AbstractGPUArray{T, 4}, rbi::Int, Δ::T,
         ops1::NTuple{2, _GhostFaceOp{T}}, ops2::NTuple{2, _GhostFaceOp{T}}, ops3::NTuple{2, _GhostFaceOp{T}}) where {T}
     kernel = faces_bc_kernel!(_ka_get_backend(rbpot))
     n1, n2, n3 = size(rbpot, 1), size(rbpot, 2), size(rbpot, 3)
-    _ka_synchronize(kernel, kernel(rbpot, rbi,
+    _ka_synchronize(kernel, kernel(rbpot, rbi, Δ,
         ops1[1]..., ops1[2]..., ops2[1]..., ops2[2]..., ops3[1]..., ops3[2]...,
         ndrange = (max(n1, n2), max(n2, n3))))
     nothing
@@ -113,7 +117,8 @@ function apply_boundary_conditions!(pcs::PotentialCalculationSetup{T, Cylindrica
     ops_z = _ghost_ops_compressed(pcs.grid.axes[3], size(rbpot, 1), pcs.grid_boundary_factors[3])
     ops_φ = only_2d ? (_no_ghost_op(T), _no_ghost_op(T)) : _ghost_ops(pcs.grid.axes[2], size(rbpot, 2), pcs.grid_boundary_factors[2])
     ops_r = _ghost_ops(pcs.grid.axes[1], size(rbpot, 3), pcs.grid_boundary_factors[1])
-    _apply_faces_bc!(rbpot, rbi, ops_z, ops_φ, ops_r)
+    Δ::T = pcs.boundary_ref_potential - pcs.gauge_ref_potential
+    _apply_faces_bc!(rbpot, rbi, Δ, ops_z, ops_φ, ops_r)
     nothing
 end
 
@@ -124,6 +129,7 @@ function apply_boundary_conditions!(pcs::PotentialCalculationSetup{T, Cartesian,
     ops_x = _ghost_ops_compressed(pcs.grid.axes[1], size(rbpot, 1), pcs.grid_boundary_factors[1])
     ops_y = _ghost_ops(pcs.grid.axes[2], size(rbpot, 2), pcs.grid_boundary_factors[2])
     ops_z = _ghost_ops(pcs.grid.axes[3], size(rbpot, 3), pcs.grid_boundary_factors[3])
-    _apply_faces_bc!(rbpot, rbi, ops_x, ops_y, ops_z)
+    Δ::T = pcs.boundary_ref_potential - pcs.gauge_ref_potential
+    _apply_faces_bc!(rbpot, rbi, Δ, ops_x, ops_y, ops_z)
     nothing
 end
