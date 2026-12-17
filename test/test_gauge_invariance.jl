@@ -9,16 +9,15 @@ using Unitful
 T = Float64
 refinement_limits = [0.2, 0.1, 0.05]
 
-_Q_E = 1.602176634e-19
-_EPS0 = 8.8541878128e-12
-_EPS_HPGE = 16.0 * _EPS0
+_Q_E = SolidStateDetectors.elementary_charge * u"C"
+_EPS0 = SolidStateDetectors.ϵ0 * u"F/m"
+_EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
 
-_to_mm3(N_per_m3::Real) = N_per_m3 * (1e-3)^3
 
 @testset "r0_handling_depletion_handling + gauge invariance: planar slab (Cylindrical, touches r=0 axis)" begin
 
-    N_m3, d_mm, R_mm = 1e16, 10.0, 30.0
-    Vd = _Q_E * N_m3 * (d_mm * 1e-3)^2 / (2 * _EPS_HPGE)
+    N, d, R = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
+    Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
     cfg = Dict(
         "name" => "Planar slab (Cylindrical)",
@@ -26,21 +25,21 @@ _to_mm3(N_per_m3::Real) = N_per_m3 * (1e-3)^3
         "grid" => Dict(
             "coordinates" => "cylindrical",
             "axes" => Dict(
-                "r" => Dict("to" => R_mm, "boundaries" => "reflecting"),
+                "r" => Dict("to" => R, "boundaries" => "reflecting"),
                 "phi" => Dict("from" => 0, "to" => 0, "boundaries" => "periodic"),
-                "z" => Dict("from" => 0, "to" => d_mm, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
+                "z" => Dict("from" => 0, "to" => d, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
             ),
         ),
         "medium" => "vacuum",
         "detectors" => [Dict(
             "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                "impurity_density" => Dict("name" => "constant", "value" => -_to_mm3(N_m3)),
-                "geometry" => Dict("tube" => Dict("r" => R_mm, "h" => d_mm, "origin" => Dict("z" => d_mm / 2)))),
+                "impurity_density" => Dict("name" => "constant", "value" => -N),
+                "geometry" => Dict("tube" => Dict("r" => R, "h" => d, "origin" => Dict("z" => d / 2)))),
             "contacts" => [
                 Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                     "geometry" => Dict("tube" => Dict("r" => R_mm, "h" => 0, "origin" => Dict("z" => 0)))),
+                     "geometry" => Dict("tube" => Dict("r" => R, "h" => 0, "origin" => Dict("z" => 0)))),
                 Dict("material" => "HPGe", "id" => 2, "potential" => 0,
-                     "geometry" => Dict("tube" => Dict("r" => R_mm, "h" => 0, "origin" => Dict("z" => d_mm)))),
+                     "geometry" => Dict("tube" => Dict("r" => R, "h" => 0, "origin" => Dict("z" => d)))),
             ],
         )],
     )
@@ -64,6 +63,19 @@ _to_mm3(N_per_m3::Real) = N_per_m3 * (1e-3)^3
     @test !is_depleted_planar_cyl(0.85 * Vd, 0.0)
     @test is_depleted_planar_cyl(1.05 * Vd, 0.0)
     @test is_depleted_planar_cyl(1.30 * Vd, 0.0)
+
+    # `is_depleted` before this PR (#468) also required `bulk_bit`, which skips the one-cell layer at every surface
+    SSD = SolidStateDetectors
+    pt_new(b) = SSD.is_pn_junction_point_type(b) && !SSD.is_fixed_point_type(b) && SSD.is_undepleted_point_type(b) && !SSD.is_in_inactive_layer(b)
+    sim = Simulation{T}(deepcopy(cfg))
+    sim.detector = SolidStateDetector(sim.detector, contact_id = 2, contact_potential = T(0.85 * Vd))
+    apply_initial_state!(sim, ElectricPotential, Grid(sim))
+    timed_calculate_electric_potential!(sim, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
+    data, z = sim.point_types.data, sim.point_types.grid.axes[3].ticks
+    @test !is_depleted(sim.point_types)                          # new: finds the undepleted layer
+    @test !any(b -> pt_new(b) && b & SSD.bulk_bit > 0, data)     # old: misses it (needed)
+    @test maximum(z[I[3]] for I in CartesianIndices(data) if pt_new(data[I])) <=
+          ustrip(u"m", d) * (1 - sqrt(0.85)) + (z[2] - z[1])     # within the analytic layer + one cell (correct)
 
     # Right at the threshold (0.95Vd here), the coarse `refinement_limits` above isn't enough to
     # resolve the shrinking undepleted sliver. A finer grid resolves it correctly.
@@ -122,11 +134,10 @@ end
     # just rstar(V) evaluated where the island shrinks to nothing at the inner contact (r*=r1),
     # so the two formulas are the same physics, not independent checks.
 
-    N_m3, r1_mm, r2_mm, H_mm = 1e16, 5.0, 35.0, 20.0
-    r1_m, r2_m = r1_mm * 1e-3, r2_mm * 1e-3
-    rho = -_Q_E * N_m3
-    Vd = log(r2_m / r1_m) * rho * r1_m^2 / (2 * _EPS_HPGE) - rho * (r2_m^2 - r1_m^2) / (4 * _EPS_HPGE)
-    rstar(V) = sqrt((2 * _EPS_HPGE * V / rho + (r2_m^2 - r1_m^2) / 2) / log(r2_m / r1_m))
+    N, r1, r2, H = 1e16u"m^-3", 5.0u"mm", 35.0u"mm", 20.0u"mm"
+    rho = -_Q_E * N
+    Vd = ustrip(u"V", log(r2 / r1) * rho * r1^2 / (2 * _EPS_HPGE) - rho * (r2^2 - r1^2) / (4 * _EPS_HPGE))
+    rstar(V) = ustrip(u"m", sqrt((2 * _EPS_HPGE * V * u"V" / rho + (r2^2 - r1^2) / 2) / log(r2 / r1)))   # in m, like the grid ticks
 
     cfg = Dict(
         "name" => "Annular coaxial (r1>0)",
@@ -134,21 +145,21 @@ end
         "grid" => Dict(
             "coordinates" => "cylindrical",
             "axes" => Dict(
-                "r" => Dict("to" => r2_mm, "boundaries" => "fixed"),
+                "r" => Dict("to" => r2, "boundaries" => "fixed"),
                 "phi" => Dict("from" => 0, "to" => 0, "boundaries" => "periodic"),
-                "z" => Dict("from" => 0, "to" => H_mm, "boundaries" => Dict("left" => "reflecting", "right" => "reflecting")),
+                "z" => Dict("from" => 0, "to" => H, "boundaries" => Dict("left" => "reflecting", "right" => "reflecting")),
             ),
         ),
         "medium" => "vacuum",
         "detectors" => [Dict(
             "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                "impurity_density" => Dict("name" => "constant", "value" => -_to_mm3(N_m3)),
-                "geometry" => Dict("tube" => Dict("r" => Dict("from" => r1_mm, "to" => r2_mm), "h" => H_mm, "origin" => Dict("z" => H_mm / 2)))),
+                "impurity_density" => Dict("name" => "constant", "value" => -N),
+                "geometry" => Dict("tube" => Dict("r" => Dict("from" => r1, "to" => r2), "h" => H, "origin" => Dict("z" => H / 2)))),
             "contacts" => [
                 Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                     "geometry" => Dict("tube" => Dict("r" => Dict("from" => r1_mm, "to" => r1_mm), "h" => H_mm, "origin" => Dict("z" => H_mm / 2)))),
+                     "geometry" => Dict("tube" => Dict("r" => Dict("from" => r1, "to" => r1), "h" => H, "origin" => Dict("z" => H / 2)))),
                 Dict("material" => "HPGe", "id" => 2, "potential" => 0,
-                     "geometry" => Dict("tube" => Dict("r" => Dict("from" => r2_mm, "to" => r2_mm), "h" => H_mm, "origin" => Dict("z" => H_mm / 2)))),
+                     "geometry" => Dict("tube" => Dict("r" => Dict("from" => r2, "to" => r2), "h" => H, "origin" => Dict("z" => H / 2)))),
             ],
         )],
     )
@@ -210,8 +221,8 @@ end
 
 @testset "gauge invariance with `:infinite` boundaries: planar slab (Cartesian)" begin
 
-    N_m3, d_mm, L_mm = 1e16, 10.0, 30.0
-    Vd = _Q_E * N_m3 * (d_mm * 1e-3)^2 / (2 * _EPS_HPGE)
+    N, d, L = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
+    Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
     cfg = Dict(
         "name" => "Planar slab (Cartesian, infinite lateral boundaries)",
@@ -219,21 +230,21 @@ end
         "grid" => Dict(
             "coordinates" => "cartesian",
             "axes" => Dict(
-                "x" => Dict("from" => -d_mm / 2, "to" => d_mm / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
-                "y" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
-                "z" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                "x" => Dict("from" => -d / 2, "to" => d / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
+                "y" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                "z" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
             ),
         ),
         "medium" => "vacuum",
         "detectors" => [Dict(
             "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                "impurity_density" => Dict("name" => "constant", "value" => -_to_mm3(N_m3)),
-                "geometry" => Dict("box" => Dict("hX" => d_mm / 2, "hY" => L_mm / 2, "hZ" => L_mm / 2))),
+                "impurity_density" => Dict("name" => "constant", "value" => -N),
+                "geometry" => Dict("box" => Dict("hX" => d / 2, "hY" => L / 2, "hZ" => L / 2))),
             "contacts" => [
                 Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => -d_mm / 2)))),
+                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => -d / 2)))),
                 Dict("material" => "HPGe", "id" => 2, "potential" => 0,
-                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => d_mm / 2)))),
+                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => d / 2)))),
             ],
         )],
     )
@@ -280,8 +291,8 @@ end
     # Shifting only the contacts (surroundings kept at 0) is not a gauge transformation but a
     # different physical setup, so it is not expected to be invariant for these boundaries.
 
-    N_m3, d_mm, L_mm = 1e16, 10.0, 30.0
-    Vd = _Q_E * N_m3 * (d_mm * 1e-3)^2 / (2 * _EPS_HPGE)
+    N, d, L = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
+    Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
     cfg = Dict(
         "name" => "Planar slab (Cartesian, infinite lateral boundaries)",
@@ -289,21 +300,21 @@ end
         "grid" => Dict(
             "coordinates" => "cartesian",
             "axes" => Dict(
-                "x" => Dict("from" => -d_mm / 2, "to" => d_mm / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
-                "y" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
-                "z" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                "x" => Dict("from" => -d / 2, "to" => d / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
+                "y" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                "z" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
             ),
         ),
         "medium" => "vacuum",
         "detectors" => [Dict(
             "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                "impurity_density" => Dict("name" => "constant", "value" => -_to_mm3(N_m3)),
-                "geometry" => Dict("box" => Dict("hX" => d_mm / 2, "hY" => L_mm / 2, "hZ" => L_mm / 2))),
+                "impurity_density" => Dict("name" => "constant", "value" => -N),
+                "geometry" => Dict("box" => Dict("hX" => d / 2, "hY" => L / 2, "hZ" => L / 2))),
             "contacts" => [
                 Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => -d_mm / 2)))),
+                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => -d / 2)))),
                 Dict("material" => "HPGe", "id" => 2, "potential" => 0,
-                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => d_mm / 2)))),
+                     "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => d / 2)))),
             ],
         )],
     )
@@ -336,8 +347,8 @@ end
 
 @testset "r0-axis + `:infinite` r-boundary together: planar slab (Cylindrical, r touches 0, decaying at r_max)" begin
 
-    N_m3, d_mm, R_mm = 1e16, 10.0, 30.0
-    Vd = _Q_E * N_m3 * (d_mm * 1e-3)^2 / (2 * _EPS_HPGE)
+    N, d, R = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
+    Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
     cfg = Dict(
         "name" => "Planar slab (Cylindrical, r0 + infinite r-boundary)",
@@ -345,21 +356,21 @@ end
         "grid" => Dict(
             "coordinates" => "cylindrical",
             "axes" => Dict(
-                "r" => Dict("to" => R_mm, "boundaries" => "inf"),
+                "r" => Dict("to" => R, "boundaries" => "inf"),
                 "phi" => Dict("from" => 0, "to" => 0, "boundaries" => "periodic"),
-                "z" => Dict("from" => 0, "to" => d_mm, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
+                "z" => Dict("from" => 0, "to" => d, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
             ),
         ),
         "medium" => "vacuum",
         "detectors" => [Dict(
             "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                "impurity_density" => Dict("name" => "constant", "value" => -_to_mm3(N_m3)),
-                "geometry" => Dict("tube" => Dict("r" => R_mm, "h" => d_mm, "origin" => Dict("z" => d_mm / 2)))),
+                "impurity_density" => Dict("name" => "constant", "value" => -N),
+                "geometry" => Dict("tube" => Dict("r" => R, "h" => d, "origin" => Dict("z" => d / 2)))),
             "contacts" => [
                 Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                     "geometry" => Dict("tube" => Dict("r" => R_mm, "h" => 0, "origin" => Dict("z" => 0)))),
+                     "geometry" => Dict("tube" => Dict("r" => R, "h" => 0, "origin" => Dict("z" => 0)))),
                 Dict("material" => "HPGe", "id" => 2, "potential" => 0,
-                     "geometry" => Dict("tube" => Dict("r" => R_mm, "h" => 0, "origin" => Dict("z" => d_mm)))),
+                     "geometry" => Dict("tube" => Dict("r" => R, "h" => 0, "origin" => Dict("z" => d)))),
             ],
         )],
     )
@@ -387,8 +398,8 @@ end
 
 @testset "gauge invariance under p<->n sign flip: is_depleted threshold (planar slab, Cartesian, reflecting boundaries)" begin
 
-    N_m3, d_mm, L_mm = 1e16, 10.0, 30.0
-    Vd = _Q_E * N_m3 * (d_mm * 1e-3)^2 / (2 * _EPS_HPGE)
+    N, d, L = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
+    Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
     function is_depleted_planar_signed(N_sign::Real, V::Real)
         cfg = Dict(
@@ -397,21 +408,21 @@ end
             "grid" => Dict(
                 "coordinates" => "cartesian",
                 "axes" => Dict(
-                    "x" => Dict("from" => -d_mm / 2, "to" => d_mm / 2, "boundaries" => "reflecting"),
-                    "y" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => "reflecting"),
-                    "z" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => "reflecting"),
+                    "x" => Dict("from" => -d / 2, "to" => d / 2, "boundaries" => "reflecting"),
+                    "y" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => "reflecting"),
+                    "z" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => "reflecting"),
                 ),
             ),
             "medium" => "vacuum",
             "detectors" => [Dict(
                 "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                    "impurity_density" => Dict("name" => "constant", "value" => N_sign * _to_mm3(N_m3)),
-                    "geometry" => Dict("box" => Dict("hX" => d_mm / 2, "hY" => L_mm / 2, "hZ" => L_mm / 2))),
+                    "impurity_density" => Dict("name" => "constant", "value" => N_sign * N),
+                    "geometry" => Dict("box" => Dict("hX" => d / 2, "hY" => L / 2, "hZ" => L / 2))),
                 "contacts" => [
                     Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => -d_mm / 2)))),
+                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => -d / 2)))),
                     Dict("material" => "HPGe", "id" => 2, "potential" => V,
-                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => d_mm / 2)))),
+                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => d / 2)))),
                 ],
             )],
         )
@@ -453,16 +464,16 @@ end
     # the truncation edge itself is never going to be exactly sign-flip invariant, at any domain
     # size, that's a property of the boundary formula, not something that decays away with distance.
     #
-    # But this is a boundary-truncation artifact, not a bulk-physics one: with L_mm = 30 (only
+    # But this is a boundary-truncation artifact, not a bulk-physics one: with L = 30 mm (only
     # 15mm from contact to truncation) the mismatch measured ~11V (~3% of U) right at the edge
-    # and ~0.1V in the interior; enlarging L_mm to 120 (so `:infinite` operates in the regime it
+    # and ~0.1V in the interior; enlarging L to 120 mm (so `:infinite` operates in the regime it
     # actually approximates -- far from the region of interest -- rather than right on top of
     # it) shrinks the near-center mismatch to ~3e-8V, not the edge mismatch itself, which stays
-    # nonzero (measured ~0.5V right at the edge cell even at L_mm=120). That's the real fix: give
+    # nonzero (measured ~0.5V right at the edge cell even at L = 120 mm). That's the real fix: give
     # `:infinite` the separation it needs so this residual decays away before reaching the region
     # of interest, not force its reference to something that corrupts other detectors.
-    N_m3, d_mm, L_mm = 1e16, 10.0, 120.0
-    Vd = _Q_E * N_m3 * (d_mm * 1e-3)^2 / (2 * _EPS_HPGE)
+    N, d, L = 1e16u"m^-3", 10.0u"mm", 120.0u"mm"
+    Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
     function electric_potential_planar_inf_signed(N_sign::Real, V::Real)
         cfg = Dict(
@@ -471,21 +482,21 @@ end
             "grid" => Dict(
                 "coordinates" => "cartesian",
                 "axes" => Dict(
-                    "x" => Dict("from" => -d_mm / 2, "to" => d_mm / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
-                    "y" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
-                    "z" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                    "x" => Dict("from" => -d / 2, "to" => d / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
+                    "y" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                    "z" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
                 ),
             ),
             "medium" => "vacuum",
             "detectors" => [Dict(
                 "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                    "impurity_density" => Dict("name" => "constant", "value" => N_sign * _to_mm3(N_m3)),
-                    "geometry" => Dict("box" => Dict("hX" => d_mm / 2, "hY" => L_mm / 2, "hZ" => L_mm / 2))),
+                    "impurity_density" => Dict("name" => "constant", "value" => N_sign * N),
+                    "geometry" => Dict("box" => Dict("hX" => d / 2, "hY" => L / 2, "hZ" => L / 2))),
                 "contacts" => [
                     Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => -d_mm / 2)))),
+                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => -d / 2)))),
                     Dict("material" => "HPGe", "id" => 2, "potential" => V,
-                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => d_mm / 2)))),
+                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => d / 2)))),
                 ],
             )],
         )
@@ -502,14 +513,14 @@ end
     @test size(epot_n) == size(epot_p)
 
     y, z = epot_p.grid[2], epot_p.grid[3]
-    y_lo, y_hi = findfirst(v -> v > -0.35 * L_mm * 1e-3, y), findlast(v -> v < 0.35 * L_mm * 1e-3, y)
-    z_lo, z_hi = findfirst(v -> v > -0.35 * L_mm * 1e-3, z), findlast(v -> v < 0.35 * L_mm * 1e-3, z)
+    y_lo, y_hi = findfirst(v -> v > -0.35 * ustrip(u"m", L), y), findlast(v -> v < 0.35 * ustrip(u"m", L), y)
+    z_lo, z_hi = findfirst(v -> v > -0.35 * ustrip(u"m", L), z), findlast(v -> v < 0.35 * ustrip(u"m", L), z)
     @test epot_n.data[:, y_lo:y_hi, z_lo:z_hi] ≈ -epot_p.data[:, y_lo:y_hi, z_lo:z_hi] atol = 1e-3 * Vd
 end
 
 @testset "gauge invariance under p<->n sign flip: estimate_depletion_voltage matches in magnitude" begin
 
-    # L_mm = 120 (not 30) for the same reason as the direct-field-comparison testset above:
+    # L = 120 mm (not 30 mm) for the same reason as the direct-field-comparison testset above:
     # `:infinite` only ever decays toward one scalar, and `minimum_applied_potential` (restored
     # as that target -- `mean` corrupts realistic asymmetric detectors, see the isochrone-test
     # regression) isn't antisymmetric under this sign flip, so the truncation edge itself isn't
@@ -517,8 +528,8 @@ end
     # fast with distance from the region of interest so giving `:infinite` the separation
     # it actually needs fixes this, rather than forcing its reference to something that's wrong
     # for other detectors.
-    N_m3, d_mm, L_mm = 1e16, 10.0, 120.0
-    Vd = _Q_E * N_m3 * (d_mm * 1e-3)^2 / (2 * _EPS_HPGE)
+    N, d, L = 1e16u"m^-3", 10.0u"mm", 120.0u"mm"
+    Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
     function dep_voltage_planar_inf_signed(N_sign::Real, V_seed::Real)
         cfg = Dict(
@@ -527,21 +538,21 @@ end
             "grid" => Dict(
                 "coordinates" => "cartesian",
                 "axes" => Dict(
-                    "x" => Dict("from" => -d_mm / 2, "to" => d_mm / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
-                    "y" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
-                    "z" => Dict("from" => -L_mm / 2, "to" => L_mm / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                    "x" => Dict("from" => -d / 2, "to" => d / 2, "boundaries" => Dict("left" => "fixed", "right" => "fixed")),
+                    "y" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
+                    "z" => Dict("from" => -L / 2, "to" => L / 2, "boundaries" => Dict("left" => "inf", "right" => "inf")),
                 ),
             ),
             "medium" => "vacuum",
             "detectors" => [Dict(
                 "semiconductor" => Dict("material" => "HPGe", "temperature" => 78,
-                    "impurity_density" => Dict("name" => "constant", "value" => N_sign * _to_mm3(N_m3)),
-                    "geometry" => Dict("box" => Dict("hX" => d_mm / 2, "hY" => L_mm / 2, "hZ" => L_mm / 2))),
+                    "impurity_density" => Dict("name" => "constant", "value" => N_sign * N),
+                    "geometry" => Dict("box" => Dict("hX" => d / 2, "hY" => L / 2, "hZ" => L / 2))),
                 "contacts" => [
                     Dict("material" => "HPGe", "id" => 1, "potential" => 0,
-                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => -d_mm / 2)))),
+                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => -d / 2)))),
                     Dict("material" => "HPGe", "id" => 2, "potential" => V_seed,
-                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L_mm / 2, "hZ" => L_mm / 2, "origin" => Dict("x" => d_mm / 2)))),
+                         "geometry" => Dict("box" => Dict("hX" => 0, "hY" => L / 2, "hZ" => L / 2, "origin" => Dict("x" => d / 2)))),
                 ],
             )],
         )
