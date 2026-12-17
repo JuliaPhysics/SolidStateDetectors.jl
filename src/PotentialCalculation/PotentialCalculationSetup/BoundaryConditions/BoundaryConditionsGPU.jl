@@ -68,10 +68,10 @@ _ghost_ops(::DiscreteAxis{T, :r0, :fixed}, n::Int, gbf) where {T} =
 # towards `Δ = boundary_ref_potential - gauge_ref_potential` instead of 0:
 # ghost = factor * (pot[source] - Δ) + Δ, as `_shift_axis_margin!` does on the CPU.
 # For factor 1 (reflecting, periodic) this reduces to ghost = pot[source].
-@kernel function faces_bc_kernel!(rbpot, rbi::Int, Δ,
+@kernel function faces_bc_kernel!(rbpot::AbstractArray{T, 4}, rbi::Int, Δ::T,
         a1l::Bool, s1l::Int, f1l, a1r::Bool, s1r::Int, f1r,
         a2l::Bool, s2l::Int, f2l, a2r::Bool, s2r::Int, f2r,
-        a3l::Bool, s3l::Int, f3l, a3r::Bool, s3r::Int, f3r)
+        a3l::Bool, s3l::Int, f3l, a3r::Bool, s3r::Int, f3r) where {T}
     i, j = @index(Global, NTuple)
     n1 = size(rbpot, 1); n2 = size(rbpot, 2); n3 = size(rbpot, 3)
     @inbounds begin

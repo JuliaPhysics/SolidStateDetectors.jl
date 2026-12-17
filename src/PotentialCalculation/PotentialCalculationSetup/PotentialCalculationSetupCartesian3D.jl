@@ -370,6 +370,7 @@ function ElectricPotentialArray(pcs::PotentialCalculationSetup{T, Cartesian,  3,
             end
         end
     end
+    # undo the shift in potential introduced in `PotentialCalculationSetup`
     return pot .+ pcs.gauge_ref_potential
 end
 

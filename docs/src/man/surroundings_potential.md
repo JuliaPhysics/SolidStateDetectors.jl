@@ -31,7 +31,7 @@ It also works with [`simulate!`](@ref).
 ## Only voltage differences matter
 
 A voltage is always measured with respect to something. If you describe the same setup with a different "zero",
-you have to change **every** voltage by the same amount, **including the surroundings**. Otherwise, a different setup is described.
+you have to shift **every** voltage by the same amount, **including the surroundings**. Otherwise, a different setup is described.
 
 Example: the Inverted Coax detector with its point contact grounded and its mantle at `2016 V`:
 

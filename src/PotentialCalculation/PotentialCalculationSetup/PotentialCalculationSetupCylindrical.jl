@@ -461,6 +461,7 @@ function ElectricPotentialArray(pcs::PotentialCalculationSetup{T, Cylindrical, 3
         p_r0 = mean(pot[1,:,iz])
         pot[1,:,iz] .= p_r0
     end
+    # undo the shift in potential introduced in `PotentialCalculationSetup`
     return pot .+ pcs.gauge_ref_potential
 end
 

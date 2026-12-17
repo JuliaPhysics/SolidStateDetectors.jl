@@ -25,7 +25,7 @@ Precalculated parameters:
 * `geom_weights`: The parts of the calculation of the six weights in the SOR can be precalculated. Those are stored here for each axis/dimension.
 * `sor_const`: Vector holding the SOR constants. In the cartesian case only the first entry is used. As the optimal value for the SOR constant
 depends on the grid, the constant is linear increased and the array holds the respective value for each radial axis tick. 
-* `bias_voltage`: `maximum_applied_potential - minimum_applied_potential`. Used for depletion handling, but might be obsolete by now.
+* `bias_voltage`: `maximum_applied_potential - minimum_applied_potential`. Scales the convergence limit of the SOR for the electric potential (`convergence_limit * bias_voltage`, or `convergence_limit * maximum(abs.(potential))` if the bias voltage is zero).
 * `maximum_applied_potential`: Used for depletion handling, but might be obsolete by now.
 * `minimum_applied_potential`: Used for depletion handling.
 * `gauge_ref_potential`: The reference potential used as the interior SOR seed (instead of a hardcoded `0`). Defined as the mean of the applied contact potentials (or `0` for a weighting-potential solve), this is equivariant under both a uniform additive shift of all contact potentials AND a global sign flip, so it stays gauge-consistent under both transformations. Note this is a different reference than the one `:infinite` decays towards (see `boundary_ref_potential` below); `apply_boundary_conditions!` translates between the two frames each SOR pass.

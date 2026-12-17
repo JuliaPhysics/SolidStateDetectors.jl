@@ -57,9 +57,10 @@ function _update_till_convergence!( pcs::PotentialCalculationSetup{T, S, 3},
         # Two unrelated causes can both land here, so each gets its own _id:
         # maxlog=1 dedupes per _id, not per message content, and without
         # separate ids the first cause encountered in a process would use up
-        # the one allowed warning and permanently silence the other.
+        # the one allowed message and permanently silence the other.
         if depletion_handling_enabled
-            @warn "SOR stopped early: the residual stagnated at c = $c (limit = $c_limit) after $n_performed_iterations iterations without reaching the requested convergence limit. This can happen for undepleted detectors, where grid points near the depletion boundary keep switching classification between iterations." maxlog=1 _id=:sor_stagnated_depletion_handling
+            # expected for undepleted detectors and not actionable, so only reported when `verbose`
+            verbose && @info "SOR stopped early: the residual stagnated at c = $c (limit = $c_limit) after $n_performed_iterations iterations without reaching the requested convergence limit. This can happen for undepleted detectors, where grid points near the depletion boundary keep switching classification between iterations." maxlog=1 _id=:sor_stagnated_depletion_handling
         else
             @warn "SOR stopped early: the residual stagnated at c = $c (limit = $c_limit) after $n_performed_iterations iterations without reaching the requested convergence limit. This can happen simply because the requested convergence_limit is close to or below the numerical precision of $T (e.g. eps(Float32) ≈ 1.2e-7)." maxlog=1 _id=:sor_stagnated_precision_limit
         end
