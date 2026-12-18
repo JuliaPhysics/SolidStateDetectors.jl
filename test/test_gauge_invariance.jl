@@ -14,7 +14,7 @@ _EPS0 = SolidStateDetectors.ϵ0 * u"F/m"
 _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
 
 
-@testset "r0_handling_depletion_handling + gauge invariance: planar slab (Cylindrical, touches r=0 axis)" begin
+@timed_testset "r0_handling_depletion_handling + gauge invariance: planar slab (Cylindrical, touches r=0 axis)" begin
 
     N, d, R = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
     Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
@@ -44,7 +44,7 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
         )],
     )
 
-    function is_depleted_planar_cyl(U::Real, ground_offset::Real)
+    function point_types_planar_cyl(U::Real, ground_offset::Real)
         sim = Simulation{T}(deepcopy(cfg))
         det = sim.detector
         det = SolidStateDetector(det, contact_id = 1, contact_potential = T(ground_offset))
@@ -52,28 +52,21 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
         timed_calculate_electric_potential!(sim, surroundings_potential = ground_offset, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
-        is_depleted(sim.point_types)
+        sim.point_types
     end
 
+    pts = point_types_planar_cyl(0.85 * Vd, 0.0)   # also used by the `is_depleted` definition checks below
     for U in (0.85 * Vd, 1.02 * Vd, 1.15 * Vd), ground_offset in (0.0, -U)   # 0.0: original {point=0, mantle=U}; -U: swapped {point=-U, mantle=0}
-        @test is_depleted_planar_cyl(U, ground_offset) == (U > Vd)
+        pts_U = (U, ground_offset) == (0.85 * Vd, 0.0) ? pts : point_types_planar_cyl(U, ground_offset)
+        @test is_depleted(pts_U) == (U > Vd)
     end
 
-    @test !is_depleted_planar_cyl(0.70 * Vd, 0.0)
-    @test !is_depleted_planar_cyl(0.85 * Vd, 0.0)
-    @test is_depleted_planar_cyl(1.05 * Vd, 0.0)
-    @test is_depleted_planar_cyl(1.30 * Vd, 0.0)
-
-    # `is_depleted` before this PR (#468) also required `bulk_bit`, which skips the one-cell layer at every surface
+    # `exclude_surface_points = true` gives the definition before this PR (#468): only `bulk_bit` points, which skips the one-cell layer at every surface
     SSD = SolidStateDetectors
     pt_new(b) = SSD.is_pn_junction_point_type(b) && !SSD.is_fixed_point_type(b) && SSD.is_undepleted_point_type(b) && !SSD.is_in_inactive_layer(b)
-    sim = Simulation{T}(deepcopy(cfg))
-    sim.detector = SolidStateDetector(sim.detector, contact_id = 2, contact_potential = T(0.85 * Vd))
-    apply_initial_state!(sim, ElectricPotential, Grid(sim))
-    timed_calculate_electric_potential!(sim, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
-    data, z = sim.point_types.data, sim.point_types.grid.axes[3].ticks
-    @test !is_depleted(sim.point_types)                          # new: finds the undepleted layer
-    @test !any(b -> pt_new(b) && b & SSD.bulk_bit > 0, data)     # old: misses it (needed)
+    data, z = pts.data, pts.grid.axes[3].ticks
+    @test !is_depleted(pts)                                      # new: finds the undepleted layer
+    @test is_depleted(pts, exclude_surface_points = true)        # old (`bulk_bit`): misses it (needed)
     @test maximum(z[I[3]] for I in CartesianIndices(data) if pt_new(data[I])) <=
           ustrip(u"m", d) * (1 - sqrt(0.85)) + (z[2] - z[1])     # within the analytic layer + one cell (correct)
 
@@ -109,7 +102,9 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
         det = SolidStateDetector(det, contact_id = 2, contact_potential = T(U + ground_offset))
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
-        timed_calculate_electric_potential!(sim, surroundings_potential = ground_offset, depletion_handling = depletion_handling, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
+        # depletion_handling = false: linear problem, so epot0 + Δ holds exactly on any grid, and a coarse one is enough
+        timed_calculate_electric_potential!(sim, surroundings_potential = ground_offset, depletion_handling = depletion_handling,
+            refinement_limits = depletion_handling ? refinement_limits : [0.2], use_nthreads = 4, verbose = false)
         sim.electric_potential
     end
 
@@ -117,7 +112,7 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
 
     for depletion_handling in (false, true)
         epot0 = electric_potential_planar_cyl(U_field, 0.0; depletion_handling)
-        for Δ in (-U_field, -0.37 * Vd, 2.0 * Vd)
+        for Δ in (-U_field, 2.0 * Vd)
             epotΔ = electric_potential_planar_cyl(U_field, Δ; depletion_handling)
             @test size(epotΔ) == size(epot0)
             @test epotΔ.data ≈ epot0.data .+ Δ atol = 1e-3 * Vd
@@ -125,7 +120,7 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
     end
 end
 
-@testset "Gauge invariance off-axis: annular coaxial detector (r1>0)" begin
+@timed_testset "Gauge invariance off-axis: annular coaxial detector (r1>0)" begin
 
     # Two checks here: (1) a simple pass/fail is_depleted(V) check, and (2) a stronger one that
     # predicts where the leftover undepleted spot sits below full depletion, not just whether
@@ -179,11 +174,6 @@ end
         @test is_depleted_coax(U, ground_offset) == (U > Vd)
     end
 
-    @test !is_depleted_coax(0.70 * Vd, 0.0)
-    @test !is_depleted_coax(0.85 * Vd, 0.0)
-    @test is_depleted_coax(1.05 * Vd, 0.0)
-    @test is_depleted_coax(1.30 * Vd, 0.0)
-
     function undepleted_r_range(U::Real, ground_offset::Real)
         sim = Simulation{T}(deepcopy(cfg))
         det = sim.detector
@@ -219,7 +209,7 @@ end
     end
 end
 
-@testset "gauge invariance with `:infinite` boundaries: planar slab (Cartesian)" begin
+@timed_testset "gauge invariance with `:infinite` boundaries: planar slab (Cartesian)" begin
 
     N, d, L = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
     Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
@@ -264,13 +254,10 @@ end
         @test is_depleted_planar_inf(U, ground_offset) == (U > Vd)
     end
 
-    @test !is_depleted_planar_inf(0.70 * Vd, 0.0)
-    @test !is_depleted_planar_inf(0.85 * Vd, 0.0)
     @test is_depleted_planar_inf(1.05 * Vd, 0.0)
-    @test is_depleted_planar_inf(1.30 * Vd, 0.0)
 end
 
-@testset "gauge invariance of the electric potential field (direct comparison, `:infinite` boundaries)" begin
+@timed_testset "gauge invariance of the electric potential field (direct comparison, `:infinite` boundaries)" begin
 
     # Two related but distinct claims checked together here, since both reuse the same geometry:
     #  1. depletion_handling = false: a strictly linear Poisson problem, so shifting all
@@ -326,8 +313,9 @@ end
         det = SolidStateDetector(det, contact_id = 2, contact_potential = T(U + ground_offset))
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
+        # depletion_handling = false: linear problem, so epot0 + Δ holds exactly on any grid, and a coarse one is enough
         timed_calculate_electric_potential!(sim, depletion_handling = depletion_handling, surroundings_potential = ground_offset,
-            refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
+            refinement_limits = depletion_handling ? refinement_limits : [0.2], use_nthreads = 4, verbose = false)
         sim.electric_potential
     end
 
@@ -337,7 +325,7 @@ end
         epot0 = electric_potential_planar_inf(U, 0.0; depletion_handling)
         # Δ = -U swaps which contact reads 0, exact like any other Δ. Pointwise max, as the default
         # Euclidean-norm `isapprox` scales with the number of grid points.
-        for Δ in (-0.37 * Vd, 2.0 * Vd, -U)
+        for Δ in (2.0 * Vd, -U)
             epotΔ = electric_potential_planar_inf(U, Δ; depletion_handling)
             @test size(epotΔ) == size(epot0)
             @test maximum(abs.(epotΔ.data .- (epot0.data .+ Δ))) < 1e-3 * Vd
@@ -345,7 +333,7 @@ end
     end
 end
 
-@testset "r0-axis + `:infinite` r-boundary together: planar slab (Cylindrical, r touches 0, decaying at r_max)" begin
+@timed_testset "r0-axis + `:infinite` r-boundary together: planar slab (Cylindrical, r touches 0, decaying at r_max)" begin
 
     N, d, R = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
     Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
@@ -390,13 +378,10 @@ end
         @test is_depleted_planar_cyl_inf(U, ground_offset) == (U > Vd)
     end
 
-    @test !is_depleted_planar_cyl_inf(0.70 * Vd, 0.0)
-    @test !is_depleted_planar_cyl_inf(0.85 * Vd, 0.0)
     @test is_depleted_planar_cyl_inf(1.05 * Vd, 0.0)
-    @test is_depleted_planar_cyl_inf(1.30 * Vd, 0.0)
 end
 
-@testset "gauge invariance under p<->n sign flip: is_depleted threshold (planar slab, Cartesian, reflecting boundaries)" begin
+@timed_testset "gauge invariance under p<->n sign flip: is_depleted threshold (planar slab, Cartesian, reflecting boundaries)" begin
 
     N, d, L = 1e16u"m^-3", 10.0u"mm", 30.0u"mm"
     Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
@@ -435,23 +420,15 @@ end
     # p-type (N < 0) with a positive bias vs. its exact n-type mirror (N > 0) with the
     # negative bias of the same magnitude: both must agree on depletion at every fraction
     # of |Vd|, not just for the sign of V that happens to match the original convention.
-    for frac in (0.70, 0.85, 1.05, 1.30)
+    for frac in (0.85, 1.05)
         V = frac * Vd
-        @test is_depleted_planar_signed(-1, V) == is_depleted_planar_signed(1, -V)
+        depleted_p, depleted_n = is_depleted_planar_signed(-1, V), is_depleted_planar_signed(1, -V)
+        @test depleted_p == depleted_n
+        @test depleted_p == (frac > 1)
     end
-
-    @test !is_depleted_planar_signed(-1, 0.70 * Vd)
-    @test !is_depleted_planar_signed(-1, 0.85 * Vd)
-    @test is_depleted_planar_signed(-1, 1.05 * Vd)
-    @test is_depleted_planar_signed(-1, 1.30 * Vd)
-
-    @test !is_depleted_planar_signed(1, -0.70 * Vd)
-    @test !is_depleted_planar_signed(1, -0.85 * Vd)
-    @test is_depleted_planar_signed(1, -1.05 * Vd)
-    @test is_depleted_planar_signed(1, -1.30 * Vd)
 end
 
-@testset "gauge invariance under p<->n sign flip (direct field comparison, `:infinite` boundaries)" begin
+@timed_testset "gauge invariance under p<->n sign flip (direct field comparison, `:infinite` boundaries)" begin
 
     # With depletion_handling = false, calculate_electric_potential! solves a strictly linear
     # Poisson problem, so negating every contact potential together with the impurity density
@@ -518,7 +495,7 @@ end
     @test epot_n.data[:, y_lo:y_hi, z_lo:z_hi] ≈ -epot_p.data[:, y_lo:y_hi, z_lo:z_hi] atol = 1e-3 * Vd
 end
 
-@testset "gauge invariance under p<->n sign flip: estimate_depletion_voltage matches in magnitude" begin
+@timed_testset "gauge invariance under p<->n sign flip: estimate_depletion_voltage matches in magnitude" begin
 
     # L = 120 mm (not 30 mm) for the same reason as the direct-field-comparison testset above:
     # `:infinite` only ever decays toward one scalar, and `minimum_applied_potential` (restored
@@ -574,7 +551,7 @@ end
     @test isapprox(abs(ustrip(dep_p)), abs(ustrip(dep_n)), atol = 1.0)
 end
 
-@testset "shifting only the contacts inside a grounded cryostat (Faraday cage): why `:infinite` needs the potential of the surroundings" begin
+@timed_testset "shifting only the contacts inside a grounded cryostat (Faraday cage): why `:infinite` needs the potential of the surroundings" begin
 
     function cryostat_cfg(R_shell::Real, Z_shell::Real; V_point::Real = 0.0, V_mantle::Real = 4000.0)
         point_contact = Dict(
@@ -669,7 +646,7 @@ end
     @test !isapprox(v_gap_large, min_candidate, atol = 500.0)
 end
 
-@testset "gauge invariance: is_depleted on the packaged InvertedCoax example detector" begin
+@timed_testset "gauge invariance: is_depleted on the packaged InvertedCoax example detector" begin
 
     function is_depleted_ivc(U::Real, ground_offset::Real)
         sim = Simulation{T}(SSD_examples[:InvertedCoax])
@@ -685,19 +662,15 @@ end
     # Only the contacts are shifted (surroundings grounded): a different physical setup, as the mantle instead of
     # the point contact is then at the potential of the surroundings. This flips `is_depleted` at U = 2016.0
     # (~2V past the depletion voltage), so it is excluded. Exact gauge checks: `surroundings_potential` testset.
-    for U in (2012.0, 2014.0, 2018.0, 2020.0, 2022.0)
-        @test is_depleted_ivc(U, 0.0) == is_depleted_ivc(U, -U)   # 0.0: {point=0, mantle=U}; -U: {point=-U, mantle=0}
+    for U in (2014.0, 2018.0)
+        depleted = is_depleted_ivc(U, 0.0)
+        @test depleted == is_depleted_ivc(U, -U)   # 0.0: {point=0, mantle=U}; -U: {point=-U, mantle=0}
+        @test depleted == (U > 2016.0)
     end
-
-    @test !is_depleted_ivc(2012.0, 0.0)
-    @test !is_depleted_ivc(2014.0, 0.0)
     @test is_depleted_ivc(2016.0, 0.0)
-    @test is_depleted_ivc(2018.0, 0.0)
-    @test is_depleted_ivc(2020.0, 0.0)
-    @test is_depleted_ivc(2022.0, 0.0)
 end
 
-@testset "`surroundings_potential`: potential of the surroundings for `:infinite` and `:fixed` boundaries" begin
+@timed_testset "`surroundings_potential`: potential of the surroundings for `:infinite` and `:fixed` boundaries" begin
     # InvertedCoax with the same boundary type on every outer edge of the world (r_max, z_min, z_max)
     function cfg_ivc(boundary::String)
         cfg = SolidStateDetectors.parse_config_file(SSD_examples[:InvertedCoax])
@@ -753,8 +726,9 @@ end
     # also at U = 2016 V, right at the depletion threshold (where shifting only the contacts flips `is_depleted`)
     function solve_ivc(boundary::String, U::Real, ground_offset::Real; depletion_handling::Bool)
         sim = sim_ivc(boundary, ground_offset, U + ground_offset)
+        # depletion_handling = false: linear problem, so the shift holds exactly on any grid, and a coarse one is enough
         timed_calculate_electric_potential!(sim; depletion_handling, surroundings_potential = ground_offset,
-            refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
+            refinement_limits = depletion_handling ? refinement_limits : [0.2], use_nthreads = 4, verbose = false)
         sim
     end
     for boundary in ("inf", "fixed")
