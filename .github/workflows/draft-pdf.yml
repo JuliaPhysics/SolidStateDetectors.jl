@@ -3,10 +3,11 @@ on:
   push:
     paths:
       - paper/**
-      - .github/workflows/draft-pdf.yml
+      - '!paper/paper.pdf'
 
 jobs:
   paper:
+    if: github.repository == 'JuliaPhysics/SolidStateDetectors.jl'
     runs-on: ubuntu-latest
     name: Paper Draft
     steps:
