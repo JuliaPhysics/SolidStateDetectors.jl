@@ -669,6 +669,8 @@ end
     @test sim.world.surroundings_potential == 0
     timed_calculate_electric_potential!(sim, refinement_limits = missing, surroundings_potential = -1.5u"kV", verbose = false)
     @test sim.world.surroundings_potential == -1500
+    # it is also stored in `sim.config_dict`, so it is kept when the simulation is saved and read back in
+    @test Simulation{T}(sim.config_dict).world.surroundings_potential == -1500
     # a plain re-solve keeps the solution (with grounded surroundings, the edge would move by hundreds of volts)
     pot_before = copy(sim.electric_potential.data)
     SolidStateDetectors.update_till_convergence!(sim, ElectricPotential, 1e-7)
@@ -684,6 +686,13 @@ end
     @test Simulation{T}(cfg).world.surroundings_potential == 500
     cfg["grid"]["surroundings_potential"] = "-1.5kV"
     @test Simulation{T}(cfg).world.surroundings_potential == -1500
+    # storing it does not modify the dictionary the simulation was created from
+    cfg = cfg_ivc("inf")
+    sim = Simulation{T}(cfg)
+    sim.world = SolidStateDetectors.World(sim.world, surroundings_potential = 300)
+    SolidStateDetectors._store_surroundings_potential_in_config!(sim)
+    @test Simulation{T}(sim.config_dict).world.surroundings_potential == 300
+    @test !haskey(cfg["grid"], "surroundings_potential")
 
     # the value reaches the SOR setup, independent of the contacts (e.g. {-1500, +1500}: no grounded contact), and
     # `:fixed` holds it in the ghost layer of the red-black array (SOR frame, shifted by `gauge_ref_potential`).

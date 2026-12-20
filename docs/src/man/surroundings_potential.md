@@ -36,7 +36,8 @@ grid:
   axes:
     # ...
 ```
-Set in the configuration file, the value is kept when the simulation is saved and read back in.
+A value passed to `calculate_electric_potential!` or `simulate!` is also stored in `sim.config_dict`,
+so in both cases it is kept when the simulation is saved and read back in.
 
 
 ## Only voltage differences matter

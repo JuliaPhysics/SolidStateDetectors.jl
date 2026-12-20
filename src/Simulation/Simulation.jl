@@ -151,6 +151,18 @@ function show(io::IO, ::MIME"text/plain", sim::Simulation{T}) where {T <: SSDFlo
 end
 
 
+# Stores `sim.world.surroundings_potential` in the `grid` section of `sim.config_dict`,
+# so that it is kept when the simulation is saved and read back in.
+function _store_surroundings_potential_in_config!(sim::Simulation{T, CS}) where {T, CS}
+    config_dict = copy(sim.config_dict)   # do not modify the dictionary the simulation was created from
+    grid = get(config_dict, "grid", CS == Cylindrical ? "cylindrical" : "cartesian")
+    grid = isa(grid, AbstractDict) ? copy(grid) : Dict{String, Any}("coordinates" => grid)
+    grid["surroundings_potential"] = "$(sim.world.surroundings_potential)V"   # internal unit, independent of `units.potential`
+    config_dict["grid"] = grid
+    sim.config_dict = config_dict
+    nothing
+end
+
 function Simulation{T}(dict::AbstractDict)::Simulation{T} where {T <: SSDFloat}
     CS::CoordinateSystemType = Cartesian
     if haskey(dict, "grid")
@@ -181,7 +193,10 @@ function Simulation{T}(dict::AbstractDict)::Simulation{T} where {T <: SSDFloat}
         World(T, dict["grid"], sim.input_units)
         else let det = sim.detector 
             world_limits = get_world_limits_from_objects(CS, det)
-            World(CS, world_limits)
+            # `surroundings_potential` can be set in `grid` also without `axes` (e.g. stored by `calculate_electric_potential!`)
+            surroundings_potential = haskey(dict, "grid") && isa(dict["grid"], AbstractDict) ?
+                _parse_surroundings_potential(T, dict["grid"], sim.input_units) : T(0)
+            World(CS, world_limits; surroundings_potential)
         end
     end
     sim.weighting_potentials = Missing[ missing for i in 1:length(sim.detector.contacts)]
@@ -1150,6 +1165,7 @@ function _calculate_potential!( sim::Simulation{T, CS}, potential_type::UnionAll
         # Stored on the world, so that later re-solves use it too. Weighting potentials always have grounded surroundings.
         if isEP && !ismissing(surroundings_potential)
             sim.world = World(sim.world, surroundings_potential = _parse_value(T, surroundings_potential, internal_voltage_unit))
+            _store_surroundings_potential_in_config!(sim)
         end
         if ismissing(grid)
             grid = Grid(sim, for_weighting_potential = isWP, max_tick_distance = max_tick_distance, max_distance_ratio = max_distance_ratio)

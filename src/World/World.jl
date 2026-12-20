@@ -78,6 +78,11 @@ World{T, N, S}(intervals::NTuple{N, SSDInterval{T}}, spacing_surface_refinement:
 World(w::World{T, N, S}; surroundings_potential::Real = w.surroundings_potential) where {T, N, S} =
     World{T, N, S}(w.intervals, w.spacing_surface_refinement, T(surroundings_potential))
 
+# optional `surroundings_potential` in the `grid` section of the config file, in the units of `units.potential`; default 0 (grounded)
+function _parse_surroundings_potential(::Type{T}, grid_dict::AbstractDict, input_units::NamedTuple)::T where {T}
+    return haskey(grid_dict, "surroundings_potential") ? _parse_value(T, grid_dict["surroundings_potential"], input_units.potential) : T(0)
+end
+
 function World(T, dict::AbstractDict, input_units::NamedTuple)::World
     
     spacing_surface_refinement = if haskey(dict, "spacing_surface_refinement")
@@ -86,8 +91,7 @@ function World(T, dict::AbstractDict, input_units::NamedTuple)::World
         ntuple(i -> T(NaN), 3)
     end
 
-    # optional, in the units of `units.potential`; default 0 (grounded)
-    surroundings_potential = haskey(dict, "surroundings_potential") ? _parse_value(T, dict["surroundings_potential"], input_units.potential) : T(0)
+    surroundings_potential = _parse_surroundings_potential(T, dict, input_units)
     
     if dict["coordinates"] == "cylindrical"
         return CylindricalWorld(T, dict["axes"], input_units; spacing_surface_refinement, surroundings_potential)
