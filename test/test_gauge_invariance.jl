@@ -432,23 +432,9 @@ end
 
     # With depletion_handling = false, calculate_electric_potential! solves a strictly linear
     # Poisson problem, so negating every contact potential together with the impurity density
-    # must negate the converged potential everywhere exactly -- PROVIDED the far boundary is
-    # actually far. `:infinite` only ever decays each edge cell toward a single scalar
-    # (`minimum_applied_potential`, restored here as the decay target: unlike `mean`,
-    # it doesn't perturb the near-boundary field for realistic asymmetric detectors, e.g. the
-    # isochrone-test), and that scalar is NOT antisymmetric under this
-    # sign flip. This makes `:infinite`'s own truncation edge NOT exactly sign-flip invariant --
-    # the truncation edge itself is never going to be exactly sign-flip invariant, at any domain
-    # size, that's a property of the boundary formula, not something that decays away with distance.
-    #
-    # But this is a boundary-truncation artifact, not a bulk-physics one: with L = 30 mm (only
-    # 15mm from contact to truncation) the mismatch measured ~11V (~3% of U) right at the edge
-    # and ~0.1V in the interior; enlarging L to 120 mm (so `:infinite` operates in the regime it
-    # actually approximates -- far from the region of interest -- rather than right on top of
-    # it) shrinks the near-center mismatch to ~3e-8V, not the edge mismatch itself, which stays
-    # nonzero (measured ~0.5V right at the edge cell even at L = 120 mm). That's the real fix: give
-    # `:infinite` the separation it needs so this residual decays away before reaching the region
-    # of interest, not force its reference to something that corrupts other detectors.
+    # must negate the converged potential. `:infinite` decays toward the potential of the
+    # surroundings (0 V here, for both signs). L = 120 mm keeps the compared region (the central
+    # 70 % in y and z) far from the truncated edges of the world.
     N, d, L = 1e16u"m^-3", 10.0u"mm", 120.0u"mm"
     Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
@@ -497,14 +483,7 @@ end
 
 @timed_testset "gauge invariance under p<->n sign flip: estimate_depletion_voltage matches in magnitude" begin
 
-    # L = 120 mm (not 30 mm) for the same reason as the direct-field-comparison testset above:
-    # `:infinite` only ever decays toward one scalar, and `minimum_applied_potential` (restored
-    # as that target -- `mean` corrupts realistic asymmetric detectors, see the isochrone-test
-    # regression) isn't antisymmetric under this sign flip, so the truncation edge itself isn't
-    # exactly sign-flip invariant at any domain size. But it's a truncation artifact that decays
-    # fast with distance from the region of interest so giving `:infinite` the separation
-    # it actually needs fixes this, rather than forcing its reference to something that's wrong
-    # for other detectors.
+    # Same planar slab (L = 120 mm) and p<->n sign flip as the direct field comparison above.
     N, d, L = 1e16u"m^-3", 10.0u"mm", 120.0u"mm"
     Vd = ustrip(u"V", _Q_E * N * d^2 / (2 * _EPS_HPGE))
 
@@ -698,6 +677,13 @@ end
     sim = sim_ivc("inf", 0, 2000)
     timed_simulate!(sim, refinement_limits = missing, surroundings_potential = 500)
     @test sim.world.surroundings_potential == 500
+
+    # it can also be set in the `grid` section of the config file (in `units.potential`, or with explicit units)
+    cfg = cfg_ivc("inf")
+    cfg["grid"]["surroundings_potential"] = 500
+    @test Simulation{T}(cfg).world.surroundings_potential == 500
+    cfg["grid"]["surroundings_potential"] = "-1.5kV"
+    @test Simulation{T}(cfg).world.surroundings_potential == -1500
 
     # the value reaches the SOR setup, independent of the contacts (e.g. {-1500, +1500}: no grounded contact), and
     # `:fixed` holds it in the ghost layer of the red-black array (SOR frame, shifted by `gauge_ref_potential`).
