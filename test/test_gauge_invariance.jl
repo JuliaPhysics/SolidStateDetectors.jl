@@ -264,7 +264,7 @@ end
     #     contact potentials AND `surroundings_potential` by the same Δ must shift the
     #     converged potential by exactly Δ
     #     everywhere, including at the `:infinite`-boundary edge cells that
-    #     `_shift_axis_margin!`/`apply_boundary_conditions!` handle. Isolates the
+    #     `apply_boundary_conditions!` handles (via `_decay`). Isolates the
     #     `:infinite`-specific Δ/gauge_ref_potential fix.
     #  2. depletion_handling = true: the same shift claim, but with the nonlinear
     #     undepleted-region clamp active. Shifting all contacts and the surroundings by Δ is a pure gauge

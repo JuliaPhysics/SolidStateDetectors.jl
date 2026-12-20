@@ -1,3 +1,4 @@
+# This file is a part of SolidStateDetectors.jl, licensed under the MIT License (MIT).
 
 function set_passive_or_contact_points(point_types::Array{PointType, 3}, potential::Array{T, 3},
                         grid::CartesianGrid3D{T}, obj, pot::T, is_inactive_layer_contact::Bool, use_nthreads::Int = 1) where {T}

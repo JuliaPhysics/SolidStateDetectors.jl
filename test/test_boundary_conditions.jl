@@ -87,7 +87,7 @@ axis_for(bl, br) = bl === :periodic ? co_ax(bl, br) : cc_ax(bl, br)
         for (key, writes) in compressed_writes(6)
             A = fresh_rbpot()
             ax = axis_for(key...)
-            apply_boundary_conditions_on_x_axis!(A, 1, ax, ax.interval, GBF)
+            apply_boundary_conditions_on_x_axis!(A, 1, ax, ax.interval, GBF, zero(T))
             @test A == expected_result(fresh_rbpot(), 1, writes)
         end
     end
@@ -95,7 +95,7 @@ axis_for(bl, br) = bl === :periodic ? co_ax(bl, br) : cc_ax(bl, br)
         for (key, writes) in noncompressed_writes(7)
             A = fresh_rbpot()
             ax = axis_for(key...)
-            apply_boundary_conditions_on_y_axis!(A, 1, ax, ax.interval, GBF)
+            apply_boundary_conditions_on_y_axis!(A, 1, ax, ax.interval, GBF, zero(T))
             @test A == expected_result(fresh_rbpot(), 2, writes)
         end
     end
@@ -103,7 +103,7 @@ axis_for(bl, br) = bl === :periodic ? co_ax(bl, br) : cc_ax(bl, br)
         for (key, writes) in noncompressed_writes(8)
             A = fresh_rbpot()
             ax = axis_for(key...)
-            apply_boundary_conditions_on_z_axis!(A, 1, ax, ax.interval, GBF)
+            apply_boundary_conditions_on_z_axis!(A, 1, ax, ax.interval, GBF, zero(T))
             @test A == expected_result(fresh_rbpot(), 3, writes)
         end
     end
@@ -111,7 +111,7 @@ axis_for(bl, br) = bl === :periodic ? co_ax(bl, br) : cc_ax(bl, br)
         for (key, writes) in r_axis_writes(8)
             A = fresh_rbpot()
             ax = cc_ax(key...)
-            apply_boundary_conditions_on_r_axis!(A, 1, ax, ax.interval, GBF)
+            apply_boundary_conditions_on_r_axis!(A, 1, ax, ax.interval, GBF, zero(T))
             @test A == expected_result(fresh_rbpot(), 3, writes)
         end
     end
@@ -130,28 +130,28 @@ end
     for (key, _) in compressed_writes(6)
         A = fresh_rbpot()
         ax = axis_for(key...)
-        apply_boundary_conditions_on_x_axis!(A, 1, ax, ax.interval, GBF)
+        apply_boundary_conditions_on_x_axis!(A, 1, ax, ax.interval, GBF, zero(T))
         B = apply_op_pair!(fresh_rbpot(), 1, _ghost_ops_compressed(ax, 6, GBF))
         @test A == B
     end
     for (key, _) in noncompressed_writes(7)
         A = fresh_rbpot()
         ax = axis_for(key...)
-        apply_boundary_conditions_on_y_axis!(A, 1, ax, ax.interval, GBF)
+        apply_boundary_conditions_on_y_axis!(A, 1, ax, ax.interval, GBF, zero(T))
         B = apply_op_pair!(fresh_rbpot(), 2, _ghost_ops(ax, 7, GBF))
         @test A == B
     end
     for (key, _) in noncompressed_writes(8)
         A = fresh_rbpot()
         ax = axis_for(key...)
-        apply_boundary_conditions_on_z_axis!(A, 1, ax, ax.interval, GBF)
+        apply_boundary_conditions_on_z_axis!(A, 1, ax, ax.interval, GBF, zero(T))
         B = apply_op_pair!(fresh_rbpot(), 3, _ghost_ops(ax, 8, GBF))
         @test A == B
     end
     for (key, _) in r_axis_writes(8)
         A = fresh_rbpot()
         ax = cc_ax(key...)
-        apply_boundary_conditions_on_r_axis!(A, 1, ax, ax.interval, GBF)
+        apply_boundary_conditions_on_r_axis!(A, 1, ax, ax.interval, GBF, zero(T))
         B = apply_op_pair!(fresh_rbpot(), 3, _ghost_ops(ax, 8, GBF))
         @test A == B
     end

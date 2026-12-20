@@ -1,3 +1,5 @@
+# This file is a part of SolidStateDetectors.jl, licensed under the MIT License (MIT).
+
 abstract type AbstractPotentialCalculationSetup{T, N} end
 
 """
@@ -26,7 +28,7 @@ Precalculated parameters:
 * `sor_const`: Vector holding the SOR constants. In the cartesian case only the first entry is used. As the optimal value for the SOR constant
 depends on the grid, the constant is linear increased and the array holds the respective value for each radial axis tick. 
 * `bias_voltage`: Difference between the maximum and minimum contact potential (1 for weighting potentials). Scales the convergence limit of the SOR for the electric potential (`convergence_limit * bias_voltage`, or `convergence_limit * maximum(abs.(potential))` if the bias voltage is zero).
-* `gauge_ref_potential`: The reference potential used as the interior SOR seed (instead of a hardcoded `0`). Defined as the mean of the applied contact potentials (or `0` for a weighting-potential solve), this is equivariant under both a uniform additive shift of all contact potentials AND a global sign flip, so it stays gauge-consistent under both transformations. Note this is a different reference than the one `:infinite` decays towards (see `boundary_ref_potential` below); `apply_boundary_conditions!` translates between the two frames each SOR pass.
+* `gauge_ref_potential`: The reference potential used as the interior SOR seed (instead of a hardcoded `0`). Defined as the mean of the applied contact potentials (or `0` for a weighting-potential solve), this is equivariant under both a uniform additive shift of all contact potentials AND a global sign flip, so it stays gauge-consistent under both transformations. Note this is a different reference than the one `:infinite` decays towards (see `boundary_ref_potential` below); `apply_boundary_conditions!` passes the difference of the two (`Δ`) to the `:infinite` boundary conditions.
 * `boundary_ref_potential`: The value the `:infinite` boundary condition decays towards (instead of a hardcoded `0`). For an electric-potential solve this is the potential of the surroundings (`World.surroundings_potential`, default `0`), to which `:fixed` boundaries are fixed as well. For a weighting-potential solve it is `0`.
 * `grid_boundary_factors`: Used in the application of boundary conditions in the field calculation for decaying (infinite) boundary conditions
 to approximate the decay of the potential (depending on the grid).
