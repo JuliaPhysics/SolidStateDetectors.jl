@@ -198,15 +198,9 @@ function PotentialCalculationSetup(det::SolidStateDetector{T}, grid::Cylindrical
         end
 
         # Weighting-potential solves don't use the detector's real contact
-        # potentials at all: by convention the target contact is fixed at 1
-        # and every other contact at 0. contact_potentials must reflect that
-        # 0/1 convention here, not the real contact potentials. Otherwise
-        # minimum_applied_potential/maximum_applied_potential/gauge_ref_potential
-        # -- used below for the interior seed and for the :infinite boundary's
-        # gauge-consistency shift -- would be computed from voltages that
-        # have nothing to do with this solve. Mirrors the
-        # is_weighting_potential guard convergence.jl already uses for its
-        # own c_limit.
+        # potentials: by convention the target contact is fixed at 1 and
+        # every other contact at 0, so `bias_voltage` is computed from that
+        # 0/1 convention, not from the real contact potentials.
         contact_potentials::Vector{T} = if is_weighting_potential
             T[0, 1]
         elseif length(det.contacts) > 0
@@ -214,12 +208,10 @@ function PotentialCalculationSetup(det::SolidStateDetector{T}, grid::Cylindrical
         else
             T[0]
         end
-        minimum_applied_potential::T = minimum(contact_potentials)
-        maximum_applied_potential::T = maximum(contact_potentials)
-        bias_voltage::T = maximum_applied_potential - minimum_applied_potential
-
+        bias_voltage::T = maximum(contact_potentials) - minimum(contact_potentials)
         gauge_ref_potential::T = is_weighting_potential ? zero(T) : sum(contact_potentials) / length(contact_potentials)
-        boundary_ref_potential::T = is_weighting_potential ? minimum_applied_potential : T(surroundings_potential)
+        # weighting potentials always have grounded surroundings
+        boundary_ref_potential::T = is_weighting_potential ? zero(T) : T(surroundings_potential)
         sor_slope = (sor_consts[2] .- sor_consts[1]) / (nr - 1 )
         sor_const::Vector{T} = T[ sor_consts[1] + (i - 1) * sor_slope for i in 1:nr]
 
@@ -429,8 +421,6 @@ function PotentialCalculationSetup(det::SolidStateDetector{T}, grid::Cylindrical
         broadcast(gw -> gw.weights, geom_weights),
         sor_const,
         bias_voltage,
-        maximum_applied_potential,
-        minimum_applied_potential,
         gauge_ref_potential,
         boundary_ref_potential,
         grid_boundary_factors

@@ -25,9 +25,7 @@ Precalculated parameters:
 * `geom_weights`: The parts of the calculation of the six weights in the SOR can be precalculated. Those are stored here for each axis/dimension.
 * `sor_const`: Vector holding the SOR constants. In the cartesian case only the first entry is used. As the optimal value for the SOR constant
 depends on the grid, the constant is linear increased and the array holds the respective value for each radial axis tick. 
-* `bias_voltage`: `maximum_applied_potential - minimum_applied_potential`. Scales the convergence limit of the SOR for the electric potential (`convergence_limit * bias_voltage`, or `convergence_limit * maximum(abs.(potential))` if the bias voltage is zero).
-* `maximum_applied_potential`: Maximum of the contact potentials. Used to compute `bias_voltage`; not used after the setup.
-* `minimum_applied_potential`: Minimum of the contact potentials. Used to compute `bias_voltage` (and `boundary_ref_potential` for weighting potentials); not used after the setup.
+* `bias_voltage`: Difference between the maximum and minimum contact potential (1 for weighting potentials). Scales the convergence limit of the SOR for the electric potential (`convergence_limit * bias_voltage`, or `convergence_limit * maximum(abs.(potential))` if the bias voltage is zero).
 * `gauge_ref_potential`: The reference potential used as the interior SOR seed (instead of a hardcoded `0`). Defined as the mean of the applied contact potentials (or `0` for a weighting-potential solve), this is equivariant under both a uniform additive shift of all contact potentials AND a global sign flip, so it stays gauge-consistent under both transformations. Note this is a different reference than the one `:infinite` decays towards (see `boundary_ref_potential` below); `apply_boundary_conditions!` translates between the two frames each SOR pass.
 * `boundary_ref_potential`: The value the `:infinite` boundary condition decays towards (instead of a hardcoded `0`). For an electric-potential solve this is the potential of the surroundings (`World.surroundings_potential`, default `0`), to which `:fixed` boundaries are fixed as well. For a weighting-potential solve it is `0`.
 * `grid_boundary_factors`: Used in the application of boundary conditions in the field calculation for decaying (infinite) boundary conditions
@@ -52,8 +50,6 @@ struct PotentialCalculationSetup{
     geom_weights::NTuple{3, DATGW} # NTuple{3, Array{T, 2}}
     sor_const::DATSOR # Array{T, 1}
     bias_voltage::T
-    maximum_applied_potential::T
-    minimum_applied_potential::T
     gauge_ref_potential::T
     boundary_ref_potential::T
     grid_boundary_factors::NTuple{3, NTuple{2, T}}
@@ -83,8 +79,6 @@ function Adapt.adapt_structure(to, pcs::PotentialCalculationSetup{T, S, 3}) wher
         Adapt.adapt(to, pcs.geom_weights),
         Adapt.adapt(to, pcs.sor_const),
         pcs.bias_voltage,
-        pcs.maximum_applied_potential,
-        pcs.minimum_applied_potential,
         pcs.gauge_ref_potential,
         pcs.boundary_ref_potential,
         pcs.grid_boundary_factors
