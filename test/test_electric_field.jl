@@ -113,7 +113,7 @@ end
     a = [1000.0 * ir + 100.0 * iφ + iz for ir in 1:nr, iφ in 1:nφ, iz in 1:nz]
     rb = SolidStateDetectors.RBExtBy2Array(a, grid)
     for rbi in (SolidStateDetectors.rb_even, SolidStateDetectors.rb_odd)
-        SolidStateDetectors.apply_boundary_conditions_on_x_axis!(rb, rbi, axz, axz.interval, (1.0, 1.0))
+        SolidStateDetectors.apply_boundary_conditions_on_x_axis!(rb, rbi, axz, axz.interval, (1.0, 1.0), 0.0)
     end
     for ir in 1:nr, iφ in 1:nφ
         # the ghost below real z=1 must hold real z=nz of the matching color, and vice versa
