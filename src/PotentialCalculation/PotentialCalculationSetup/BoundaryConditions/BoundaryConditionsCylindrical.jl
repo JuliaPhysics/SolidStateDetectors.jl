@@ -123,16 +123,27 @@ end
 
 function apply_boundary_conditions!(pcs::PotentialCalculationSetup{T, Cylindrical}, update_even_points::Val{even_points}, only2d::Val{only_2d}) where {T, even_points, only_2d}
     rbi::Int = even_points ? rb_even::Int : rb_odd::Int
-    # Radial Axis at rMax
+    Δ::T = pcs.boundary_ref_potential - pcs.gauge_ref_potential
+
+    # r-axis: shift the edge cells by -Δ so that `:infinite` decays toward `boundary_ref_potential`,
+    # apply the boundary conditions, and undo the shift afterwards
+    _shift_axis_margin!(pcs.potential, 3, rbi, -Δ)
     apply_boundary_conditions_on_r_axis!( pcs.potential, rbi, pcs.grid.axes[1], pcs.grid.axes[1].interval, pcs.grid_boundary_factors[1])
+    _shift_axis_margin!(pcs.potential, 3, rbi, Δ)
+
     if !only_2d
-        # Radial axis at r0
+        # radial axis at r0
         apply_boundary_conditions_at_r0!(pcs.potential, rbi, size(pcs.ϵ_r, 3)-1, pcs.geom_weights[2], update_even_points)
-        # Azimutal-Axis
+        # azimuthal axis
         apply_boundary_conditions_on_φ_axis!( pcs.potential, rbi, pcs.grid.axes[2], pcs.grid.axes[2].interval)
     end
-    # Cylindrical Z-Axis -> same as Cartesian X-Axis
+
+    # z-axis: same shift, boundary conditions, and undo
+    # (the cylindrical z-axis behaves the same as the Cartesian x-axis)
+    _shift_axis_margin!(pcs.potential, 1, rbi, -Δ)
     apply_boundary_conditions_on_x_axis!( pcs.potential, rbi, pcs.grid.axes[3], pcs.grid.axes[3].interval, pcs.grid_boundary_factors[3])
+    _shift_axis_margin!(pcs.potential, 1, rbi, Δ)
+
     nothing
 end
 

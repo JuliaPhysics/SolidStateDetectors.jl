@@ -52,14 +52,35 @@ Definition of the finite volume on which a [`Simulation`](@ref) is performed.
         
 ## Fields 
 * `intervals::NTuple{N, SSDInterval{T}}`: A set of [`SSDInterval`](@ref) defining the dimensions of the world.
+* `spacing_surface_refinement::NTuple{N, T}`: Grid spacing used for the refinement close to surfaces (`NaN` if not set).
+* `surroundings_potential::T`: Potential of the surroundings (default `0`, grounded), towards which the electric potential
+    decays at `:infinite` boundaries and to which it is fixed beyond `:fixed` boundaries.
+    Set via `surroundings_potential` in the `grid` section of the configuration file, `calculate_electric_potential!(sim; surroundings_potential)`
+    or `SolidStateDetectors.World(sim.world; surroundings_potential)`.
 """
 struct World{T <: SSDFloat, N, S} <: AbstractWorld{T, N} 
     intervals::NTuple{N, SSDInterval{T}}
     spacing_surface_refinement::NTuple{N, T}
+    surroundings_potential::T
+    # Typed, so that `World{T, N, S}(int_1, int_2, int_3; kwargs...)` below is not caught by a default constructor
+    World{T, N, S}(intervals::NTuple{N, SSDInterval{T}}, spacing_surface_refinement::NTuple{N, T}, surroundings_potential::T) where {T <: SSDFloat, N, S} =
+        new{T, N, S}(intervals, spacing_surface_refinement, surroundings_potential)
 end
 
-function World{T, N, S}(args...; spacing_surface_refinement::NTuple{N,T} = ntuple(i -> T(NaN), N)) where {T <: SSDFloat, N, S} 
-    return World{T, N, S}(args, spacing_surface_refinement)
+function World{T, N, S}(intervals::Vararg{SSDInterval{T}, N}; spacing_surface_refinement::NTuple{N,T} = ntuple(i -> T(NaN), N), surroundings_potential::Real = 0) where {T <: SSDFloat, N, S}
+    return World{T, N, S}(intervals, spacing_surface_refinement, T(surroundings_potential))
+end
+
+World{T, N, S}(intervals::NTuple{N, SSDInterval{T}}, spacing_surface_refinement::NTuple{N, T}; surroundings_potential::Real = 0) where {T <: SSDFloat, N, S} =
+    World{T, N, S}(intervals, spacing_surface_refinement, T(surroundings_potential))
+
+# Copy of `w` with a different potential of the surroundings.
+World(w::World{T, N, S}; surroundings_potential::Real = w.surroundings_potential) where {T, N, S} =
+    World{T, N, S}(w.intervals, w.spacing_surface_refinement, T(surroundings_potential))
+
+# optional `surroundings_potential` in the `grid` section of the config file, in the units of `units.potential`; default 0 (grounded)
+function _parse_surroundings_potential(::Type{T}, grid_dict::AbstractDict, input_units::NamedTuple)::T where {T}
+    return haskey(grid_dict, "surroundings_potential") ? _parse_value(T, grid_dict["surroundings_potential"], input_units.potential) : T(0)
 end
 
 function World(T, dict::AbstractDict, input_units::NamedTuple)::World
@@ -69,11 +90,13 @@ function World(T, dict::AbstractDict, input_units::NamedTuple)::World
     else
         ntuple(i -> T(NaN), 3)
     end
+
+    surroundings_potential = _parse_surroundings_potential(T, dict, input_units)
     
     if dict["coordinates"] == "cylindrical"
-        return CylindricalWorld(T, dict["axes"], input_units; spacing_surface_refinement)
+        return CylindricalWorld(T, dict["axes"], input_units; spacing_surface_refinement, surroundings_potential)
     elseif dict["coordinates"] == "cartesian"
-        return CartesianWorld(T, dict["axes"], input_units; spacing_surface_refinement)
+        return CartesianWorld(T, dict["axes"], input_units; spacing_surface_refinement, surroundings_potential)
     else
         error("Gridtype must be \"cylindrical\" or \"cartesian\"")
     end

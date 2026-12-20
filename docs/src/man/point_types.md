@@ -56,14 +56,16 @@ The most frequently encountered values are:
 
 ### Depletion and Active Volume
 
-`is_depleted(sim.point_types)` returns `true` when no **bulk** point remains undepleted outside the inactive layer.
-Concretely, it checks whether any point simultaneously satisfies all three conditions:
+`is_depleted(sim.point_types)` returns `true` when no point of the semiconductor remains undepleted outside the inactive layer.
+Concretely, it checks whether any point simultaneously satisfies all four conditions:
 
 ```
-bulk_bit = 1    AND    undepleted_bit = 1    AND    inactive_layer_bit = 0
+pn_junction_bit = 1    AND    update_bit = 1    AND    undepleted_bit = 1    AND    inactive_layer_bit = 0
 ```
 
 If no such point exists, the detector is considered fully depleted.
+With `is_depleted(sim.point_types, exclude_surface_points = true)`, a point additionally needs `bulk_bit = 1`,
+so undepleted points one grid step from a surface or contact are ignored.
 Points inside the inactive layer (`inactive_layer_bit = 1`) are **excluded** from this check.
 
 The active volume (`get_active_volume(sim.point_types)`) sums the cell volumes of all grid cells satisfying:
