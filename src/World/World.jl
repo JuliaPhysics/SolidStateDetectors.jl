@@ -55,7 +55,8 @@ Definition of the finite volume on which a [`Simulation`](@ref) is performed.
 * `spacing_surface_refinement::NTuple{N, T}`: Grid spacing used for the refinement close to surfaces (`NaN` if not set).
 * `surroundings_potential::T`: Potential of the surroundings (default `0`, grounded), towards which the electric potential
     decays at `:infinite` boundaries and to which it is fixed beyond `:fixed` boundaries.
-    Set via `calculate_electric_potential!(sim; surroundings_potential)` or `SolidStateDetectors.World(sim.world; surroundings_potential)`.
+    Set via `surroundings_potential` in the `grid` section of the configuration file, `calculate_electric_potential!(sim; surroundings_potential)`
+    or `SolidStateDetectors.World(sim.world; surroundings_potential)`.
 """
 struct World{T <: SSDFloat, N, S} <: AbstractWorld{T, N} 
     intervals::NTuple{N, SSDInterval{T}}
@@ -84,11 +85,14 @@ function World(T, dict::AbstractDict, input_units::NamedTuple)::World
     else
         ntuple(i -> T(NaN), 3)
     end
+
+    # optional, in the units of `units.potential`; default 0 (grounded)
+    surroundings_potential = haskey(dict, "surroundings_potential") ? _parse_value(T, dict["surroundings_potential"], input_units.potential) : T(0)
     
     if dict["coordinates"] == "cylindrical"
-        return CylindricalWorld(T, dict["axes"], input_units; spacing_surface_refinement)
+        return CylindricalWorld(T, dict["axes"], input_units; spacing_surface_refinement, surroundings_potential)
     elseif dict["coordinates"] == "cartesian"
-        return CartesianWorld(T, dict["axes"], input_units; spacing_surface_refinement)
+        return CartesianWorld(T, dict["axes"], input_units; spacing_surface_refinement, surroundings_potential)
     else
         error("Gridtype must be \"cylindrical\" or \"cartesian\"")
     end

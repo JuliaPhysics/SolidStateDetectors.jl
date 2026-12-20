@@ -27,6 +27,17 @@ calculate_electric_potential!(sim)   # surroundings at 0 V, the default
 Once set, the value is remembered by `sim` and used by all later calculations of its electric potential.
 It also works with [`simulate!`](@ref).
 
+It can also be set in the `grid` section of the configuration file, in the units of `units.potential`
+(or with explicit units, e.g. `500V`). A value passed to `calculate_electric_potential!` or `simulate!` replaces it:
+```yaml
+grid:
+  coordinates: cylindrical
+  surroundings_potential: 500
+  axes:
+    # ...
+```
+Set in the configuration file, the value is kept when the simulation is saved and read back in.
+
 
 ## Only voltage differences matter
 
