@@ -33,6 +33,18 @@ function _adapt_weighting_potential_to_electric_potential_grid!(sim::Simulation,
     end
 end
 
+# Reconverges the outdated weighting potentials on their own grids with the settings of their last calculation
+# (no grid refinement, so the result can differ slightly from a full recalculation).
+function _update_outdated_weighting_potentials!(sim::Simulation; verbose::Bool = true)
+    for contact_id in _outdated_weighting_potentials(sim)
+        verbose && @info "The depletion state changed: updating the weighting potential of contact $(contact_id)."
+        state = sim.weighting_potential_depletion_states[contact_id]
+        update_till_convergence!(sim, WeightingPotential, contact_id, state.convergence_limit;
+            state.device_array_type, state.not_only_paint_contacts, state.paint_contacts, depletion_handling = true, verbose)
+    end
+    nothing
+end
+
 """
     estimate_depletion_voltage(sim::Simulation{T},
         Umin::RealQuantity = minimum(broadcast(c -> c.potential, sim.detector.contacts)),
@@ -329,6 +341,8 @@ otherwise an `ArgumentError` is thrown.
     relaxed to convergence via `update_till_convergence!` after the analytical superposition (using the
     superposed field as the initial state).
     Set to `false` to keep the purely analytical superposition result.
+    If this changes the depletion state, the weighting potentials calculated with `depletion_handling = true`
+    are updated automatically (without refining their grids).
 
 Additional `kwargs...` are passed on to [`estimate_depletion_voltage`](@ref).
 
@@ -369,6 +383,7 @@ function adjust_impurity_and_electric_potential_to_match_depletion!(sim::Simulat
     if reconverge_electric_potential
         update_till_convergence!(sim, ElectricPotential; verbose)
         mark_bits!(sim)
+        _update_outdated_weighting_potentials!(sim; verbose)
     end
     if verbose && !ismissing(sim.electric_field)
         @info "The impurity density was scaled to match the depletion and the electric potential was modified accordingly to reflect this change.\n" *
@@ -421,6 +436,8 @@ bias contact.
     relaxed to convergence via `update_till_convergence!` after the analytical superposition (using the
     superposed field as the initial state).
     Set to `false` to keep the purely analytical superposition result.
+    If this changes the depletion state, the weighting potentials calculated with `depletion_handling = true`
+    are updated automatically (without refining their grids).
 
 Additional `kwargs...` are passed on to [`estimate_depletion_voltage`](@ref).
 
@@ -454,6 +471,7 @@ function adjust_bias_and_electric_potential!(sim::Simulation{T}, bias::RealQuant
     if reconverge_electric_potential
         update_till_convergence!(sim, ElectricPotential; verbose)
         mark_bits!(sim)
+        _update_outdated_weighting_potentials!(sim; verbose)
     end
     if verbose && !ismissing(sim.electric_field)
         @info "The bias voltage was adjusted and the electric potential was modified accordingly to reflect this change.\n" *

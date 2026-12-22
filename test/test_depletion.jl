@@ -204,3 +204,51 @@ end
     @test !isempty(fdd_r)
     @test length(unique([p.r_inner for p in fdd_r])) == 1
 end
+
+@testset "Weighting potentials are updated when the depletion state changes" begin
+    # IVCIlayer is fully depleted between 1000 V and 2000 V: weighting potentials calculated at 1000 V
+    # give ~12 times too large capacitances at 2000 V (coarse surface refinement to keep the test fast)
+    SSD = SolidStateDetectors
+    config_dict = SSD.parse_config_file(SSD_examples[:IVCIlayer])
+    config_dict["grid"]["spacing_surface_refinement"] = ["1mm", "1mm", "1mm"]
+    sim = Simulation{Float64}(config_dict)
+    id = SSD.determine_bias_voltage_contact_id(sim.detector)
+    other = only(contact.id for contact in sim.detector.contacts if contact.id != id)
+    sim.detector = SolidStateDetector(sim.detector, contact_id = id, contact_potential = 1000)
+    timed_calculate_electric_potential!(sim, depletion_handling = true, verbose = false)
+    calc_wps!() = for c in sim.detector.contacts
+        timed_calculate_weighting_potential!(sim, c.id, depletion_handling = true, convergence_limit = 1e-5, verbose = false)
+    end
+    C() = ustrip.(u"pF", calculate_capacitance_matrix(sim))
+    calc_wps!()
+    stale = copy(sim.weighting_potentials)
+
+    # `adjust_bias_and_electric_potential!` updates them with their convergence limit (`other` on its own grid)
+    adjust_bias_and_electric_potential!(sim, 2000u"V"; check_against_depletion_voltage = false, verbose = false)
+    @test sim.weighting_potentials[other].grid == stale[other].grid
+    @test isempty(SSD._outdated_weighting_potentials(sim))
+    @test sim.weighting_potential_depletion_states[other].convergence_limit ≈ 1e-5
+    C_updated = C()
+    sim.weighting_potentials = stale    # as without the update
+    C_stale = C()
+    calc_wps!()                         # reference: recalculated from scratch
+    C_fresh = C()
+    @test isapprox(C_updated, C_fresh, rtol = 0.1)    # measured: ~5%
+    @test all(C_stale ./ C_fresh .> 5)
+
+    # Warnings for signals (once per contact) and capacitances (once), only if outdated
+    calculate_electric_field!(sim)
+    evt = Event([CartesianPoint{Float64}(0.02, 0, 0.01)])
+    @test_logs simulate!(evt, sim, verbose = false)
+    sim.point_types.data[findfirst(p -> p & SSD.undepleted_bit > 0, sim.point_types.data)] &= ~SSD.undepleted_bit
+    warn_signals = (:warn, r"signals might be inaccurate")
+    @test_logs warn_signals warn_signals simulate!(evt, sim, verbose = false)
+    @test_logs (:warn, r"capacitances might be inaccurate") calculate_capacitance_matrix(sim)
+
+    # Weighting potentials calculated without depletion handling or loaded from a file are not tracked
+    timed_calculate_weighting_potential!(sim, other, depletion_handling = false, verbose = false)
+    wp = sim.weighting_potentials[other]
+    adjust_bias_and_electric_potential!(sim, 3500u"V"; check_against_depletion_voltage = false, verbose = false)
+    @test sim.weighting_potentials[other] === wp
+    @test isempty(Simulation(NamedTuple(sim)).weighting_potential_depletion_states)
+end

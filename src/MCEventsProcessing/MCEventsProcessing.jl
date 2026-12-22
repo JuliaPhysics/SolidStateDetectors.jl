@@ -83,6 +83,7 @@ function simulate_waveforms( mcevents_table::AbstractVector{<:NamedTuple}, sim::
     contacts = sim.detector.contacts;
     contact_ids = Int[]
     for contact in contacts if !ismissing(sim.weighting_potentials[contact.id]) push!(contact_ids, contact.id) end end
+    _warn_if_outdated_weighting_potentials(sim, contact_ids, "signals")
     wpots_interpolated = [ interpolated_scalarfield(sim.weighting_potentials[id]) for id in contact_ids ];
     electric_field = interpolated_vectorfield(sim.electric_field)
     ctm = sim.detector.semiconductor.charge_trapping_model

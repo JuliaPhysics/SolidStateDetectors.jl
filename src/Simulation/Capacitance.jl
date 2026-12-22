@@ -24,6 +24,7 @@ c_{ij} = \epsilon_0 \int_{World} \nabla \Phi_i^w(\vec{r}) ϵ_r(\vec{r}) \nabla \
     and, if `consider_multiplicity == true`, the returned value is already multiplied by 4.
 """
 function calculate_mutual_capacitance(sim::Simulation, ij::Tuple{Int, Int}; consider_multiplicity::Bool = true)
+    _warn_if_outdated_weighting_potentials(sim, unique(ij), "capacitances")
     _calculate_mutual_capacitance(sim.weighting_potentials[ij[1]], sim.weighting_potentials[ij[2]], sim.ϵ_r; consider_multiplicity)
 end
 
@@ -124,11 +125,12 @@ function calculate_capacitance_matrix(sim::Simulation{T}; consider_multiplicity:
     @assert !ismissing(sim.ϵ_r) "The electric potential needs to be calculated first."
     @assert !ismissing(sim.weighting_potentials) && !any(ismissing, sim.weighting_potentials) "All weighting potentials need to be calculated first."
     n = length(sim.weighting_potentials)
+    _warn_if_outdated_weighting_potentials(sim, 1:n, "capacitances")
     C = Matrix{typeof(one(T) * u"pF")}(undef, n, n)
     for i in 1:n
         for j in 1:n
             if !ismissing(sim.weighting_potentials[i]) && !ismissing(sim.weighting_potentials[j])
-                C[j, i] = calculate_mutual_capacitance(sim, (i, j); consider_multiplicity)
+                C[j, i] = _calculate_mutual_capacitance(sim.weighting_potentials[i], sim.weighting_potentials[j], sim.ϵ_r; consider_multiplicity)
             end
         end
     end
