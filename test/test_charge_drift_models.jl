@@ -316,7 +316,7 @@ end
         user_ax1 = typeof(ax1)(ax1.interval, user_additional_ticks_ax1)
         user_g = typeof(g)((user_ax1, ax2, ax3))
         calculate_electric_potential!(simA, grid=user_g, depletion_handling=true)
-        @test is_depleted(simA.point_types)
+        @test is_depleted(simA.point_types, exclude_surface_points=false)
         pt_active = CartesianPoint{T}(0.005, 0.0, 0.005)
         pt_inactive = CartesianPoint{T}(0.0095, 0.0, 0.005)
         @test SolidStateDetectors.in_inactive_layer(pt_active, nothing, simA.point_types) == false

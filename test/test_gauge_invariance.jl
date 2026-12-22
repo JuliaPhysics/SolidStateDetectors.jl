@@ -58,7 +58,7 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
     pts = point_types_planar_cyl(0.85 * Vd, 0.0)   # also used by the `is_depleted` definition checks below
     for U in (0.85 * Vd, 1.02 * Vd, 1.15 * Vd), ground_offset in (0.0, -U)   # 0.0: original {point=0, mantle=U}; -U: swapped {point=-U, mantle=0}
         pts_U = (U, ground_offset) == (0.85 * Vd, 0.0) ? pts : point_types_planar_cyl(U, ground_offset)
-        @test is_depleted(pts_U) == (U > Vd)
+        @test is_depleted(pts_U, exclude_surface_points=false) == (U > Vd)
     end
 
     # `exclude_surface_points = true` gives the definition before this PR (#468): only `bulk_bit` points, which skips the one-cell layer at every surface
@@ -80,7 +80,7 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
         timed_calculate_electric_potential!(sim, surroundings_potential = ground_offset, depletion_handling = true, refinement_limits = [refinement_limits; 0.01; 0.002], use_nthreads = 4, verbose = false)
-        is_depleted(sim.point_types)
+        is_depleted(sim.point_types, exclude_surface_points=false)
     end
     U = 0.95 * Vd
     for ground_offset in (0.0, -U)
@@ -167,7 +167,7 @@ end
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
         timed_calculate_electric_potential!(sim, surroundings_potential = ground_offset, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
-        is_depleted(sim.point_types)
+        is_depleted(sim.point_types, exclude_surface_points=false)
     end
 
     for U in (0.85 * Vd, 1.02 * Vd, 1.15 * Vd), ground_offset in (0.0, -U)   # 0.0: original {point=0, mantle=U}; -U: swapped {point=-U, mantle=0}
@@ -247,7 +247,7 @@ end
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
         timed_calculate_electric_potential!(sim, surroundings_potential = ground_offset, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
-        is_depleted(sim.point_types)
+        is_depleted(sim.point_types, exclude_surface_points=false)
     end
 
     for U in (0.85 * Vd, 1.15 * Vd), ground_offset in (0.0, -U)   # 0.0: original {point=0, mantle=U}; -U: swapped {point=-U, mantle=0}
@@ -371,7 +371,7 @@ end
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
         timed_calculate_electric_potential!(sim, surroundings_potential = ground_offset, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
-        is_depleted(sim.point_types)
+        is_depleted(sim.point_types, exclude_surface_points=false)
     end
 
     for U in (0.85 * Vd, 1.15 * Vd), ground_offset in (0.0, -U)   # 0.0: original {point=0, mantle=U}; -U: swapped {point=-U, mantle=0}
@@ -414,7 +414,7 @@ end
         sim = Simulation{T}(cfg)
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
         timed_calculate_electric_potential!(sim, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
-        is_depleted(sim.point_types)
+        is_depleted(sim.point_types, exclude_surface_points=false)
     end
 
     # p-type (N < 0) with a positive bias vs. its exact n-type mirror (N > 0) with the
@@ -635,7 +635,7 @@ end
         sim.detector = det
         apply_initial_state!(sim, ElectricPotential, Grid(sim))
         timed_calculate_electric_potential!(sim, depletion_handling = true, refinement_limits = refinement_limits, use_nthreads = 4, verbose = false)
-        is_depleted(sim.point_types)
+        is_depleted(sim.point_types, exclude_surface_points=false)
     end
 
     # Only the contacts are shifted (surroundings grounded): a different physical setup, as the mantle instead of
@@ -728,8 +728,8 @@ end
     end
     for boundary in ("inf", "fixed")
         U = 2016.0
-        @test is_depleted(solve_ivc(boundary, U, 0.0; depletion_handling = true).point_types) ==
-              is_depleted(solve_ivc(boundary, U, -U; depletion_handling = true).point_types)
+        @test is_depleted(solve_ivc(boundary, U, 0.0; depletion_handling = true).point_types, exclude_surface_points=false) ==
+              is_depleted(solve_ivc(boundary, U, -U; depletion_handling = true).point_types, exclude_surface_points=false)
         # direct field comparison (linear problem): the shifted solution is the original one shifted by -U
         U = 2000.0
         pot_orig  = solve_ivc(boundary, U, 0.0; depletion_handling = false).electric_potential

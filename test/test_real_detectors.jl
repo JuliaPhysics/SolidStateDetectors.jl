@@ -30,11 +30,11 @@ T = Float32
     # Check wether detector is undepleted, 0.5% below the previously calculated depletion voltage
     sim.detector = SolidStateDetector(sim.detector, contact_id = id, contact_potential = deplV - deplV*0.005)
     timed_calculate_electric_potential!(sim, convergence_limit = 1e-6, refinement_limits = [0.2, 0.1, 0.05, 0.02], depletion_handling = true)
-    @test !is_depleted(sim.point_types)
+    @test !is_depleted(sim.point_types, exclude_surface_points=false)
     # Check wether detector is depleted, 0.5% above the previously calculated depletion voltage
     sim.detector = SolidStateDetector(sim.detector, contact_id = id, contact_potential = deplV + deplV*0.005)
     timed_calculate_electric_potential!(sim, convergence_limit = 1e-6, refinement_limits = [0.2, 0.1, 0.05, 0.02], depletion_handling = true)
-    @test is_depleted(sim.point_types)
+    @test is_depleted(sim.point_types, exclude_surface_points=false)
 end
 @timed_testset "Inverted Coax (in cryostat)" begin
     sim = Simulation{T}(SSD_examples[:InvertedCoaxInCryostat])
