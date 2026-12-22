@@ -24,7 +24,7 @@ jobs:
           name: paper
           path: paper/paper.pdf
       - name: Commit PDF to repository
-        uses: EndBug/add-and-commit@v9
+        uses: EndBug/add-and-commit@v11
         with:
           message: '(auto) Paper PDF Draft'
           add: 'paper/paper.pdf'
