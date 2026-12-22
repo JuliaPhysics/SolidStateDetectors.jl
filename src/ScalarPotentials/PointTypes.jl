@@ -96,7 +96,7 @@ end
 
 
 """
-    is_depleted(point_types::PointTypes; exclude_surface_points::Bool = false)::Bool
+    is_depleted(point_types::PointTypes; exclude_surface_points::Bool = true)::Bool
     
 Returns `true` if all [`PointType`](@ref) values of
 the [`PointTypes`](@ref) of a [`Simulation`](@ref) are marked as depleted
@@ -113,16 +113,16 @@ the depletion state is unknown: a warning is issued and `true` is returned.
 * `point_types::PointTypes`: [`PointTypes`](@ref) of a [`Simulation`](@ref).
 
 ## Keywords
-* `exclude_surface_points::Bool = false`: If `true`, only points marked as `bulk` are checked,
-    i.e. undepleted points one grid step from a surface or contact are ignored (previous definition).
+* `exclude_surface_points::Bool = true`: If `true`, only points marked as `bulk` are checked,
+    i.e. undepleted points one grid step from a surface or contact are ignored.
 
 ## Examples
 ```julia
 is_depleted(sim.point_types)
-is_depleted(sim.point_types, exclude_surface_points = true)
+is_depleted(sim.point_types, exclude_surface_points = false)
 ```
 """
-function is_depleted(point_types::PointTypes; exclude_surface_points::Bool = false)::Bool
+function is_depleted(point_types::PointTypes; exclude_surface_points::Bool = true)::Bool
     return if has_depletion_handling(point_types)
         # Checks pn_junction_bit & update_bit, not bulk_bit. bulk_bit only
         # gets set when ALL 26 neighbors of a point are also pn_junction --

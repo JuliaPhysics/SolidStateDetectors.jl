@@ -64,9 +64,10 @@ pn_junction_bit = 1    AND    update_bit = 1    AND    undepleted_bit = 1    AND
 ```
 
 If no such point exists, the detector is considered fully depleted.
-With `is_depleted(sim.point_types, exclude_surface_points = true)`, a point additionally needs `bulk_bit = 1`,
+With the default `is_depleted(sim.point_types)`, a point additionally needs `bulk_bit = 1`,
 so undepleted points one grid step from a surface or contact are ignored.
 Points inside the inactive layer (`inactive_layer_bit = 1`) are **excluded** from this check.
+To also include surface points, run `is_depleted(sim.point_types, exclude_surface_points = false)`.
 
 The active volume (`get_active_volume(sim.point_types)`) sums the cell volumes of all grid cells satisfying:
 

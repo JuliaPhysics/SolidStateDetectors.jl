@@ -65,8 +65,8 @@ _EPS_HPGE = SolidStateDetectors.material_properties[:HPGe].ϵ_r * _EPS0
     SSD = SolidStateDetectors
     pt_new(b) = SSD.is_pn_junction_point_type(b) && !SSD.is_fixed_point_type(b) && SSD.is_undepleted_point_type(b) && !SSD.is_in_inactive_layer(b)
     data, z = pts.data, pts.grid.axes[3].ticks
-    @test !is_depleted(pts)                                      # new: finds the undepleted layer
-    @test is_depleted(pts, exclude_surface_points = true)        # old (`bulk_bit`): misses it (needed)
+    @test is_depleted(pts)                                   # non-breaking change: misses it (needed)
+    @test !is_depleted(pts, exclude_surface_points = false)  # not excluding surface points: finds the undepleted layer
     @test maximum(z[I[3]] for I in CartesianIndices(data) if pt_new(data[I])) <=
           ustrip(u"m", d) * (1 - sqrt(0.85)) + (z[2] - z[1])     # within the analytic layer + one cell (correct)
 
