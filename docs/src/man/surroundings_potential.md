@@ -65,7 +65,7 @@ function is_depleted_ivc(boundary, V_point, V_mantle, V_surroundings)
     sim.detector = SolidStateDetector(sim.detector, contact_id = 1, contact_potential = V_point)
     sim.detector = SolidStateDetector(sim.detector, contact_id = 2, contact_potential = V_mantle)
     calculate_electric_potential!(sim, depletion_handling = true, surroundings_potential = V_surroundings, verbose = false)
-    is_depleted(sim.point_types)
+    is_depleted(sim.point_types, exclude_surface_points = false)
 end
 
 for boundary in ("fixed", "reflecting", "inf")

@@ -60,12 +60,13 @@ The most frequently encountered values are:
 Concretely, it checks whether any point simultaneously satisfies all four conditions:
 
 ```
-pn_junction_bit = 1    AND    update_bit = 1    AND    undepleted_bit = 1    AND    inactive_layer_bit = 0
+pn_junction_bit = 1    AND    update_bit = 1    AND    undepleted_bit = 1    AND    inactive_layer_bit = 0   AND   bulk_bit = 1
 ```
 
 If no such point exists, the detector is considered fully depleted.
-With the default `is_depleted(sim.point_types)`, a point additionally needs `bulk_bit = 1`,
+Note that with the default `is_depleted(sim.point_types)`, a point requires `bulk_bit = 1`,
 so undepleted points one grid step from a surface or contact are ignored.
+To exclude the `bulk_bit = 1` check, run `is_depleted(sim.point_types, exclude_surface_points = false)`.
 Points inside the inactive layer (`inactive_layer_bit = 1`) are **excluded** from this check.
 To also include surface points, run `is_depleted(sim.point_types, exclude_surface_points = false)`.
 
