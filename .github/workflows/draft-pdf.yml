@@ -1,9 +1,5 @@
 name: Draft PDF
-on:
-  push:
-    paths:
-      - paper/**
-      - '!paper/paper.pdf'
+on: workflow_dispatch
 
 jobs:
   paper:
