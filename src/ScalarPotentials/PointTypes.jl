@@ -96,12 +96,12 @@ end
 
 
 """
-    is_depleted(point_types::PointTypes; exclude_surface_points::Bool = false)::Bool
+    is_depleted(point_types::PointTypes; exclude_surface_points::Bool = true)::Bool
     
 Returns `true` if all [`PointType`](@ref) values of
 the [`PointTypes`](@ref) of a [`Simulation`](@ref) are marked as depleted
 and `false` if any point in the [`PointTypes`](@ref) is marked as undepleted
-excluding the inactive layer.
+excluding the inactive layer and (by default) surface points.
 
 It can be used to determine whether the [`SolidStateDetector`](@ref) is
 depleted at the provided bias voltage.
@@ -113,26 +113,26 @@ the depletion state is unknown: a warning is issued and `true` is returned.
 * `point_types::PointTypes`: [`PointTypes`](@ref) of a [`Simulation`](@ref).
 
 ## Keywords
-* `exclude_surface_points::Bool = false`: If `true`, only points marked as `bulk` are checked,
-    i.e. undepleted points one grid step from a surface or contact are ignored (previous definition).
+* `exclude_surface_points::Bool = true`: If `true`, only points marked as `bulk` are checked,
+    i.e. undepleted points one grid step from a surface or contact are ignored.
 
 ## Examples
 ```julia
 is_depleted(sim.point_types)
-is_depleted(sim.point_types, exclude_surface_points = true)
+is_depleted(sim.point_types, exclude_surface_points = false)
 ```
 """
-function is_depleted(point_types::PointTypes; exclude_surface_points::Bool = false)::Bool
+function is_depleted(point_types::PointTypes; exclude_surface_points::Bool = true)::Bool
     return if has_depletion_handling(point_types)
-        # Checks pn_junction_bit & update_bit, not bulk_bit. bulk_bit only
+        # Checks pn_junction_bit & update_bit & bulk_bit. bulk_bit only
         # gets set when ALL 26 neighbors of a point are also pn_junction --
         # so any point one grid step from a contact can never count as
         # "bulk", even if it's genuinely undepleted. That's exactly where an
         # undepleted sliver ends up right before full depletion: as bias
         # approaches V_d, the undepleted region shrinks toward whichever
-        # contact it's pinching off against. So checking bulk_bit made
+        # contact it's pinching off against. So checking bulk_bit makes
         # is_depleted blind to these cases.
-        # `exclude_surface_points = true` restores the bulk_bit check.
+        # `exclude_surface_points = false` prevents the bulk_bit check.
         !any(b -> (pn_junction_bit & b > 0) && (update_bit & b > 0) && (!exclude_surface_points || bulk_bit & b > 0) &&
         (undepleted_bit & b > 0) && (inactive_layer_bit & b == 0), point_types.data)
     else 

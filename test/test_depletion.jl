@@ -9,7 +9,7 @@ T = Float32
     timed_calculate_electric_potential!(sim, refinement_limits=0.01)
     # without depletion handling the depletion state is unknown: is_depleted warns,
     # and estimate_depletion_voltage refuses to use it as a safety check
-    @test (@test_logs (:warn, r"depletion handling") is_depleted(sim.point_types))
+    @test (@test_logs (:warn, r"depletion handling") is_depleted(sim.point_types, exclude_surface_points=false))
     @test_throws AssertionError estimate_depletion_voltage(sim)
     id = SolidStateDetectors.determine_bias_voltage_contact_id(sim.detector)
     timed_calculate_weighting_potential!(sim, id, refinement_limits=0.01)
@@ -22,10 +22,10 @@ T = Float32
     U₊ = U_est + ΔU
     sim.detector = SolidStateDetector(sim.detector, contact_id=id, contact_potential=U₊)
     timed_calculate_electric_potential!(sim, refinement_limits=0.01, depletion_handling=true)
-    undepleted = !is_depleted(sim.point_types)
+    undepleted = !is_depleted(sim.point_types, exclude_surface_points=false)
     sim.detector = SolidStateDetector(sim.detector, contact_id=id, contact_potential=U₋)
     timed_calculate_electric_potential!(sim, refinement_limits=0.01, depletion_handling=true)
-    depleted = is_depleted(sim.point_types)
+    depleted = is_depleted(sim.point_types, exclude_surface_points=false)
     @test undepleted && depleted
 
     # Pass a searching range (with units)
