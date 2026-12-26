@@ -23,6 +23,7 @@ Collection of all parts of a simulation of a [`SolidStateDetector`](@ref).
 * `electric_potential::Union{ElectricPotential{T}, Missing}`: The [`ElectricPotential`](@ref) of the simulation.
 * `weighting_potentials::Vector{Any}`: The [`WeightingPotential`](@ref) for each [`Contact`](@ref) of the `detector` in the simulation.
 * `electric_field::Union{ElectricField{T}, Missing}`: The [`ElectricField`](@ref) of the simulation.
+* `weighting_potential_depletion_states::Dict{Int, Any}`: Internal: depletion state and settings each [`WeightingPotential`](@ref) was calculated with (not saved).
 """
 mutable struct Simulation{T <: SSDFloat, CS <: AbstractCoordinateSystem} <: AbstractSimulation{T}
     config_dict::AbstractDict
@@ -38,6 +39,7 @@ mutable struct Simulation{T <: SSDFloat, CS <: AbstractCoordinateSystem} <: Abst
     electric_potential::Union{ElectricPotential{T}, Missing}
     weighting_potentials::Vector{Any}
     electric_field::Union{ElectricField{T}, Missing}
+    weighting_potential_depletion_states::Dict{Int, Any}
 end
 
 function Simulation{T,CS}() where {T <: SSDFloat, CS <: AbstractCoordinateSystem}
@@ -54,7 +56,8 @@ function Simulation{T,CS}() where {T <: SSDFloat, CS <: AbstractCoordinateSystem
         missing,
         missing,
         [missing],
-        missing
+        missing,
+        Dict{Int, Any}()
     )
 end
 
@@ -119,6 +122,12 @@ Base.convert(T::Type{Simulation}, x::NamedTuple) = T(x)
 
 function Base.:(==)(sim1::P, sim2::P) where {P <: Union{Simulation, SolidStateDetector, AbstractObject, AbstractChargeDriftModel, AbstractTemperatureModel}}
     return typeof(sim1) == typeof(sim2) && all(broadcast(field -> isequal(getfield(sim1, field), getfield(sim2, field)), fieldnames(P)))
+end
+
+# `weighting_potential_depletion_states` is not saved, so it is not compared
+function Base.:(==)(sim1::S, sim2::S) where {S <: Simulation}
+    fields = filter(!=(:weighting_potential_depletion_states), fieldnames(S))
+    return all(broadcast(field -> isequal(getfield(sim1, field), getfield(sim2, field)), fields))
 end
 
 
@@ -883,8 +892,45 @@ function update_till_convergence!( sim::Simulation{T, CS},
 
     pcs = Adapt.adapt(Array, pcs)
     sim.weighting_potentials[contact_id] = WeightingPotential(ElectricPotentialArray(pcs), sim.weighting_potentials[contact_id].grid)
+    # The `WeakRef` detects a weighting potential replaced later
+    sim.weighting_potential_depletion_states[contact_id] = (
+        wp_data = WeakRef(sim.weighting_potentials[contact_id].data),
+        depletion_state = depletion_handling ? _depletion_state(sim) : nothing,
+        convergence_limit = convergence_limit,
+        device_array_type = device_array_type,
+        not_only_paint_contacts = not_only_paint_contacts,
+        paint_contacts = paint_contacts
+    )
 
     cf
+end
+
+# Bias-dependent inputs of the weighting potential: in undepleted points, ϵ is scaled with (1 - imp_scale)
+function _depletion_state(sim::Simulation)
+    undepleted = BitArray(is_undepleted_point_type.(sim.point_types.data))
+    (grid = sim.point_types.grid, undepleted = undepleted, imp_scale = sim.imp_scale.data[undepleted])
+end
+
+# IDs of the contacts whose weighting potential (calculated with depletion handling) no longer matches the depletion state
+function _outdated_weighting_potentials(sim::Simulation, contact_ids = eachindex(sim.weighting_potentials))
+    # computed once, only if needed (checked for every simulated event)
+    current = nothing
+    filter(collect(contact_ids)) do contact_id
+        state = get(sim.weighting_potential_depletion_states, contact_id, nothing)
+        wp = sim.weighting_potentials[contact_id]
+        (isnothing(state) || ismissing(wp) || state.wp_data.value !== wp.data || isnothing(state.depletion_state)) && return false
+        (ismissing(sim.point_types) || ismissing(sim.imp_scale)) && return true
+        state.depletion_state.grid != sim.point_types.grid && return true
+        isnothing(current) && (current = _depletion_state(sim))
+        return state.depletion_state.undepleted != current.undepleted || state.depletion_state.imp_scale != current.imp_scale
+    end
+end
+
+function _warn_if_outdated_weighting_potentials(sim::Simulation, contact_ids, what::AbstractString)
+    outdated = _outdated_weighting_potentials(sim, contact_ids)
+    isempty(outdated) || @warn "The depletion state changed since the weighting potentials of the contact(s) $(outdated) were calculated. " *
+        "The $(what) might be inaccurate. Recalculate these weighting potentials, e.g. via `calculate_weighting_potential!(sim, contact_id, depletion_handling = true)`."
+    nothing
 end
 
 """

@@ -205,6 +205,7 @@ function drift_charges!(evt::Event{T}, sim::Simulation{T}; max_nsteps::Int = 100
     nothing
 end
 function get_signal!(evt::Event{T}, sim::Simulation{T}, contact_id::Int; Δt::RealQuantity = 5u"ns", signal_unit::Unitful.Units = u"e_au")::Nothing where {T <: SSDFloat}
+    _warn_if_outdated_weighting_potentials(sim, (contact_id,), "signals")
     ismissing(evt.drift_paths) && throw(AssertionError("The charge drift is not yet simulated. Please run `drift_charges!(evt::Event, sim::Simulation)` first."))
     ismissing(sim.weighting_potentials[contact_id]) && throw(AssertionError("No weighting potential for contact $(contact_id). Please run `calculate_weighting_potential!(sim::Simulation, contact_id::Int)` first."))
     if ismissing(evt.waveforms)

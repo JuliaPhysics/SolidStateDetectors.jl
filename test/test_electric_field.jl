@@ -147,3 +147,33 @@ end
     @test all(isapprox.(epm2.data,
         [r * cos(φ) + z for r in axr.ticks, φ in epm2.grid[2].ticks, z in axz.ticks]; atol = 1e-12))
 end
+
+@testset "get_2π_potential of a reflecting wedge whose ticks do not reach the boundaries" begin
+    # The mirroring needs ticks on both mirror planes (0° and 30°): they are added, and all ticks,
+    # including the outermost ones (2°, 28°), get their mirror images (58°, 32°)
+    axr = DiscreteAxis(0.0, 0.02, :r0, :infinite, :closed, :closed, collect(range(0.0, 0.02, length = 3)))
+    axz = DiscreteAxis(0.0, 0.03, :infinite, :infinite, :closed, :closed, collect(range(0.0, 0.03, length = 3)))
+    axφ = DiscreteAxis(0.0, π/6, :reflecting, :reflecting, :closed, :closed, collect(range(deg2rad(2), deg2rad(28), length = 6)))
+    g = CylindricalGrid{Float64}((axr, axφ, axz))
+    ep2 = SolidStateDetectors.get_2π_potential(ElectricPotential([1 + φ for r in axr.ticks, φ in axφ.ticks, z in axz.ticks], g))
+    φ2 = ep2.grid[2].ticks
+    @test any(≈(π/6), φ2)                                   # tick added on the mirror plane
+    for φ in axφ.ticks                                      # mirror image at 60° - φ has the same value
+        j = findfirst(≈(π/3 - φ), φ2)
+        @test !isnothing(j) && ep2.data[2, j, 2] ≈ 1 + φ
+    end
+end
+
+@testset "get_2π_potential of a double-reflecting wedge not containing φ = 0 keeps an even number of ticks" begin
+    axr = DiscreteAxis(0.0, 0.02, :r0, :infinite, :closed, :closed, collect(range(0.0, 0.02, length = 3)))
+    axz = DiscreteAxis(0.0, 0.03, :infinite, :infinite, :closed, :closed, collect(range(0.0, 0.03, length = 3)))
+    # mirror wedge 15°-45° (expandable to 2π): mirrored and repeated, its ticks never fall on φ = 0
+    axφ = DiscreteAxis(deg2rad(15), deg2rad(45), :reflecting, :reflecting, :closed, :closed, collect(deg2rad.(15:10:45)))
+    g = CylindricalGrid{Float64}((axr, axφ, axz))
+    f(φ) = cos(6 * (φ - deg2rad(15)))           # mirror-symmetric about 15° and 45°, 60°-periodic
+    ep2 = SolidStateDetectors.get_2π_potential(ElectricPotential([f(φ) for r in axr.ticks, φ in axφ.ticks, z in axz.ticks], g))
+    φ2 = ep2.grid[2].ticks
+    @test length(φ2) == 36                       # (2·4 - 2) ticks per 60°, 6 times (37 with an inserted tick at φ = 0)
+    @test allunique(φ2)
+    @test all(isapprox.(ep2.data[2, :, 2], f.(φ2), atol = 1e-12))
+end

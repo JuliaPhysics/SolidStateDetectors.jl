@@ -56,41 +56,43 @@ function get_2π_potential(sp::ScalarPotential{T, 3, Cylindrical}, axφ::Discret
         end
     end
     P = sortperm(new_ticks)
-    if new_ticks[P][1] == 0
-        new_axφ = DiscreteAxis{AT, :periodic, :periodic}( new_int, new_ticks[P] )
-        new_axes = (sp.grid[1], new_axφ, sp.grid[3])
-        new_grid = Grid{AT, 3, Cylindrical, typeof(new_axes)}( new_axes )
-        ScalarPotential(sp, new_pot[:,P,:], new_grid)
-    else
-        new_ticks_new_zero::Vector{AT} = Vector{AT}(undef, l * n + 1)
-        new_ticks_new_zero[1] = zero(AT)
-        new_ticks_new_zero[2:end] = new_ticks[P]
-        new_pot_new_zero = new_pot[:,P[vcat(1,1:end)],:]
-        if (eltype(sp.data) <: AbstractFloat) # do not interpolate for PointTypes
-            gradient = (new_pot_new_zero[:,2,:] .- new_pot_new_zero[:,end,:]) ./ (T(2π) - T(new_ticks_new_zero[end]) + T(new_ticks_new_zero[2]))
-            new_pot_new_zero[:,1,:] .+= gradient .* (T(0) - new_ticks_new_zero[2])
-        end
-        new_axφ = DiscreteAxis{AT, :periodic, :periodic}( new_int, new_ticks_new_zero )
-        new_axes = (sp.grid[1], new_axφ, sp.grid[3])
-        new_grid = Grid{AT, 3, Cylindrical, typeof(new_axes)}( new_axes )
-        ScalarPotential(sp, new_pot_new_zero, new_grid)
-    end    
+    # No tick is inserted at φ = 0 (interpolation and electric field wrap around the period): the number of
+    # ticks stays l·n, even for mirrored wedges, and no value is extrapolated to φ = 0.
+    new_axφ = DiscreteAxis{AT, :periodic, :periodic}( new_int, new_ticks[P] )
+    new_axes = (sp.grid[1], new_axφ, sp.grid[3])
+    new_grid = Grid{AT, 3, Cylindrical, typeof(new_axes)}( new_axes )
+    ScalarPotential(sp, new_pot[:,P,:], new_grid)
 end
 
 
 
+# The mirroring assumes that the outermost φ ticks lie on the mirror planes. Otherwise, ticks are added there
+# (values as in `interpolated_scalarfield`, or from the nearest tick for `PointTypes`); ticks outside are dropped.
+function _φ_ticks_on_mirror_planes(axφ::DiscreteAxis{AT}, data::AbstractArray) where {AT}
+    φticks = axφ.ticks
+    a, b = axφ.interval.left, axφ.interval.right
+    tol = sqrt(eps(AT)) * (b - a)
+    abs(φticks[1] - a) ≤ tol && abs(φticks[end] - b) ≤ tol && return φticks, data
+    inside = findall(φ -> a + tol < φ < b - tol, φticks)
+    slice(φ) = eltype(data) <: AbstractFloat ? _φ_slice_at(φticks, data, φ) :
+        (i = argmin(abs.(φticks .- φ)); data[:, i:i, :])
+    vcat(a, φticks[inside], b), cat(slice(a), data[:, inside, :], slice(b), dims = 2)
+end
+
 function get_2π_potential(sp::ScalarPotential{T, 3, Cylindrical}, axφ::DiscreteAxis{AT, :reflecting, :reflecting}, int::Interval{:closed, :closed, AT}) where {T, AT}
     # @assert int.right != 0 "Right boundary of φ interval is not allowed to be 0"
-    l::Int = 2 * length( axφ ) - 2
+    φticks, data = _φ_ticks_on_mirror_planes(axφ, sp.data)
+    n::Int = length(φticks)
+    l::Int = 2 * n - 2
     Δφ::AT = width(int)
     new_int::Interval{:closed, :open, AT} = Interval{:closed, :open, AT}(int.left, int.right + Δφ)
     new_ticks::Vector{AT} = Vector{AT}(undef, l)
-    new_ticks[1:length( axφ )] = collect(axφ.ticks)
+    new_ticks[1:n] = collect(φticks)
     new_pot = Array{eltype(sp.data), 3}(undef, size(sp, 1), l, size(sp, 3))
-    new_pot[:, 1:length( axφ ), :] = sp.data[:, :, :]
-    for i in 1:(length(axφ) - 2)
-        new_ticks[length(axφ) + i] = 2 * int.right - axφ.ticks[length(axφ) - i]
-        new_pot[:, length(axφ) + i, :] = sp[:, length(axφ) - i, :]
+    new_pot[:, 1:n, :] = data
+    for i in 1:(n - 2)
+        new_ticks[n + i] = 2 * int.right - φticks[n - i]
+        new_pot[:, n + i, :] = data[:, n - i, :]
     end
     new_axφ = DiscreteAxis{AT, :periodic, :periodic}( new_int, new_ticks )
     new_axes = (sp.grid[1], new_axφ, sp.grid[3])

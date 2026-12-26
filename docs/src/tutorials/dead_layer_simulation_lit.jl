@@ -16,9 +16,14 @@ det_z = det_r = 10u"mm"
 z_draw = det_z/2
 pn_r = 8.957282u"mm" # this one was calculated by searching the zero impurity point (displayed in the following section)
 
-sim = Simulation{T}(SSD_examples[:TrueCoaxial])
 cfn = SSD_examples[:TrueCoaxial]
 print(open(f -> read(f, String), cfn))
+
+# The inactive layer needs a fine grid close to the surface: the surface refinement is enabled by setting the
+# maximum grid spacing there, `spacing_surface_refinement`, in the `grid` section of the configuration:
+config_dict = SolidStateDetectors.parse_config_file(cfn)
+config_dict["grid"]["spacing_surface_refinement"] = ["10µm", "10µm", "100µm"]
+sim = Simulation{T}(config_dict)
 plot(sim.detector, xunit = u"mm", yunit = u"mm", zunit = u"mm")
 #jl savefig("tutorial_det_dl.pdf") # hide
 #md savefig("tutorial_det_dl.pdf") # hide
@@ -58,16 +63,8 @@ plot!(xlabel = "Depth to surface / mm", ylabel = "Mobility / cm\$^2\$/Vs", unitf
 #md # [![tutorial_mob_dl](tutorial_mob_dl.svg)](tutorial_mob_dl.pdf)
 
 # ## Calculate the electric field
-# To simulate the inactive layer, we need to calculate the electric field on a very fine grid.
-calculate_electric_potential!(sim, max_n_iterations = 10, grid = Grid(sim), verbose = false, depletion_handling = true)
-g = sim.electric_potential.grid
-ax1, ax2, ax3 = g.axes
-bulk_tick_dis = 0.05u"mm"
-dl_tick_dis   = 0.01u"mm"
-user_additional_ticks_ax1 = sort(vcat(ax1.interval.left*u"m":bulk_tick_dis:pn_r, pn_r:dl_tick_dis:ax1.interval.right*u"m"))
-user_ax1 = typeof(ax1)(ax1.interval, SolidStateDetectors.to_internal_units.(user_additional_ticks_ax1))
-user_g = typeof(g)((user_ax1, ax2, ax3))
-calculate_electric_potential!(sim, refinement_limits = 0.1, grid = user_g, depletion_handling = true)
+# The surface refinement needs at least three `refinement_limits`, the last one ≤ 0.05.
+calculate_electric_potential!(sim, refinement_limits = [0.2, 0.1, 0.05], depletion_handling = true)
 calculate_electric_field!(sim)
 calculate_weighting_potential!(sim, 1, depletion_handling = true)
 calculate_weighting_potential!(sim, 2, depletion_handling = true);
