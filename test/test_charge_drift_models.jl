@@ -367,6 +367,13 @@ end
 
 @timed_testset "Test ADLChargeDriftModel" begin
 
+    @testset "Effective electron masses" begin
+        # the longitudinal mass is the larger one in germanium and in silicon
+        for material in (:HPGe, :Si)
+            @test SolidStateDetectors.material_properties[material].ml > SolidStateDetectors.material_properties[material].mt
+        end
+    end
+
     config_dict = Dict(
         "High-purity germanium" => joinpath(get_path_to_example_config_files(), "ADLChargeDriftModel/drift_velocity_config.yaml"),
         "Silicon" => joinpath(get_path_to_example_config_files(), "ADLChargeDriftModel/drift_velocity_Si_300K_config.yaml")
