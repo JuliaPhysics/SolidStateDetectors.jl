@@ -172,12 +172,20 @@ end
 
 # converts "phi" : {...} to the respective Nothing/Interval
 # if no φ is given, then a full 360° interval (i.e. φ = nothing) is assumed
+# an interval with 'from' > 'to' (e.g. from 350° to 10°) would silently describe an empty primitive,
+# so it is rejected: a wedge crossing 0° has to be written with a negative 'from' (e.g. -10° to 10°)
 function parse_φ_of_primitive(::Type{T}, dict::AbstractDict, unit::Unitful.Units) where {T}
     φ = if !haskey(dict,"phi")
         #@info "No 'phi' is specified. Assuming 'phi' to go from 0 to 360°."
         nothing
     else #haskey(dict, "phi")
-        _parse_angular_interval(T, dict["phi"], unit)
+        φ_interval = _parse_angular_interval(T, dict["phi"], unit)
+        if φ_interval isa Tuple{T,T} && φ_interval[1] > φ_interval[2]
+            throw(ConfigFileError("Entry 'from' should not be larger than entry 'to' in the 'phi' interval $(dict["phi"]). " *
+                "To describe an interval that crosses 0°, use a negative 'from' (e.g. from -10° to 10° instead of from 350° to 10°) " *
+                "or split it into two primitives."))
+        end
+        φ_interval
     end
 end
 

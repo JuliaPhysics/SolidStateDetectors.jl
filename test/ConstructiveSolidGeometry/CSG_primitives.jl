@@ -1431,3 +1431,34 @@ end
     @test_throws ConfigFileError Geometry(T, Dict("tube" => Dict("r" => 1.0, "z" => 2.0)), default_units, no_translations)
     @test_throws ConfigFileError Geometry(T, Dict("tube" => Dict("r" => 1.0, "h" => Dict("from" => 1.0, "to" => 3.0))), default_units, no_translations)
 end
+
+@testset "φ interval with 'from' > 'to'" begin
+    tube(φ) = Dict("tube" => Dict("r" => 1.0, "h" => 2.0, "phi" => φ))
+    torus(φ) = Dict("torus" => Dict("r_torus" => 3.0, "r_tube" => 1.0, "phi" => φ))
+
+    # a wedge written as 350° -> 10° used to silently describe an empty primitive, it is now rejected
+    for φ in (Dict("from" => "350°", "to" => "10°"), Dict("from" => 350, "to" => 10), Dict("from" => "270°", "to" => "90°"))
+        @test_throws CSG.ConfigFileError Geometry(T, tube(φ), default_units, no_translations)
+        @test_throws CSG.ConfigFileError Geometry(T, torus(φ), default_units, no_translations)
+    end
+
+    # the same wedge written with a negative 'from' is accepted and crosses φ = 0
+    c = Geometry(T, tube(Dict("from" => "-10°", "to" => "10°")), default_units, no_translations)
+    @test c isa CSG.Cone
+    @test CartesianPoint{T}(0.5, 0, 0) in c
+    @test !(CartesianPoint{T}(-0.5, 0, 0) in c)
+    @test !(CartesianPoint{T}(0, 0.5, 0) in c)
+    t = Geometry(T, torus(Dict("from" => "-10°", "to" => "10°")), default_units, no_translations)
+    @test t isa CSG.Torus
+    @test CartesianPoint{T}(3.0, 0, 0) in t
+    @test !(CartesianPoint{T}(-3.0, 0, 0) in t)
+
+    # intervals with 'from' < 'to' and full circles are not affected
+    c = Geometry(T, tube(Dict("from" => "10°", "to" => "350°")), default_units, no_translations)
+    @test !(CartesianPoint{T}(0.5, 0, 0) in c)
+    @test CartesianPoint{T}(-0.5, 0, 0) in c
+    for φ in (Dict("from" => "0°", "to" => "360°"), Dict("from" => "0°", "to" => "0°"), Dict("from" => "360°", "to" => "0°"))
+        c = Geometry(T, tube(φ), default_units, no_translations)
+        @test isnothing(c.φ)
+    end
+end
