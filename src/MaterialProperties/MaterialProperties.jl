@@ -29,8 +29,8 @@ material_properties[:HPGe] = (
     ϵ_r = 16.0,
     ρ = 5.323u"g*cm^-3",
     name = "High Purity Germanium",
-    ml = 1.64,
-    mt = 0.0819,
+    ml = 1.64,   # https://doi.org/10.1103/PhysRev.104.637
+    mt = 0.0819, # https://doi.org/10.1103/PhysRev.104.637
     De = 239u"cm^2/s",
     Dh = 279u"cm^2/s"
 )
@@ -44,8 +44,8 @@ material_properties[:Si] = (
     ϵ_r = 11.7,
     ρ = 2.3290u"g*cm^-3",
     name = "Silicon",
-    mt = 0.98,
-    ml = 0.19,
+    ml = 0.98, # https://doi.org/10.1103/PhysRev.104.637
+    mt = 0.19, # https://doi.org/10.1103/PhysRev.104.637
     De = 39u"cm^2/s",
     Dh = 12u"cm^2/s"
 )
