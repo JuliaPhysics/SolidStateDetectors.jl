@@ -261,6 +261,9 @@ Alternative naming for the `rotation` field can be `rotate`.
     This rotation is applied prior to the rotation specified in the rotation field, $R$. 
     Thus, internally, both rotations are calculated into the final rotation matrix of the primitive, $R_f$, via $R_f = R \cdot R_{\varphi}$. 
 
+    The `phi` interval has to be ordered, i.e. `from` must not be larger than `to`, otherwise a `ConfigFileError` is thrown.
+    An interval that crosses $\varphi = 0°$ can be written with a negative `from`, e.g. `from: -10°` and `to: 10°` instead of `from: 350°` and `to: 10°`.
+
 
 ### Translations
 
