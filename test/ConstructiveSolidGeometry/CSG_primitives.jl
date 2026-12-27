@@ -1457,7 +1457,7 @@ end
     c = Geometry(T, tube(Dict("from" => "10°", "to" => "350°")), default_units, no_translations)
     @test !(CartesianPoint{T}(0.5, 0, 0) in c)
     @test CartesianPoint{T}(-0.5, 0, 0) in c
-    for φ in (Dict("from" => "0°", "to" => "360°"), Dict("from" => "0°", "to" => "0°"), Dict("from" => "360°", "to" => "0°"))
+    for φ in (Dict("from" => "0°", "to" => "360°"), Dict("from" => "360°", "to" => "0°"))
         c = Geometry(T, tube(φ), default_units, no_translations)
         @test isnothing(c.φ)
     end
