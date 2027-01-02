@@ -2,7 +2,7 @@
 @inline remove_column(table::TypedTables.Table, colname::Symbol) =
     TypedTables.Table(Base.structdiff(TypedTables.columns(table), NamedTuple{(colname,),Tuple{Int}}(0)))
 
-@inline add_column(table::TypedTables.Table, nt::NamedTuple) = 
+@inline add_column(table::TypedTables.Table, nt::NamedTuple) =
     TypedTables.Table(merge(nt, TypedTables.columns(table)))
 @inline add_column(table::TypedTables.Table, newname::Symbol, col::CT) where {CT} =
     add_column(table, NamedTuple{(newname,), Tuple{CT}}((col,)) )
@@ -51,10 +51,10 @@ function split_table_by_each_charge_deposition(table::TypedTables.Table)
     end
 end
 
-function sort_by_time(table::TypedTables.Table)  
+function sort_by_time(table::TypedTables.Table)
     @assert length(table.thit[1]) == 1 "Split the table first: split_table_by_each_charge_deposition"
-    sorted_inds = sortperm(table.thit) 
-    TypedTables.Table(map( c -> c[sorted_inds], TypedTables.columns(table))) 
+    sorted_inds = sortperm(table.thit)
+    TypedTables.Table(map( c -> c[sorted_inds], TypedTables.columns(table)))
 end
 
 function cluster_by_time(table::TypedTables.Table, Δt = 1u"ns")
@@ -74,12 +74,44 @@ function cluster_by_time(table::TypedTables.Table, Δt = 1u"ns")
         end
     end
     if length(inds) > 0
-        ranges = vcat( [1:inds[1]], broadcast(:, inds[1:end-1].+1, inds[2:end]), 
+        ranges = vcat( [1:inds[1]], broadcast(:, inds[1:end-1].+1, inds[2:end]),
                         n_charge_depos > inds[end] ? [inds[end]+1:n_charge_depos] : [] )
         TypedTables.Table(map(c -> VectorOfVectors(map(r -> c[r], ranges)), TypedTables.columns(table)))
     else
         TypedTables.Table(map(c -> VectorOfVectors(map(r -> c[r], [1:n_charge_depos])), TypedTables.columns(table)))
     end
+end
+
+function split_by_time(table::TypedTables.Table, Δt = 1u"ns") 
+    
+    hasproperty(table, :thit) || throw(ArgumentError("Expected detector hit events table to have column named `thit`"))
+    elem_ptr = deepcopy(table.thit.elem_ptr)
+    t_hit = flatview(table.thit)
+    idx = Vector{Int}(undef, length(t_hit))
+    for e in 1:size(elem_ptr,1)-1
+        t_row = t_hit[elem_ptr[e]:elem_ptr[e+1]-1]
+        s = sortperm(t_row)
+        t_last = t_row[first(s)]
+        for (i,idx) in enumerate(s)
+            t = t_row[idx]
+            dt = t - t_last
+            if _parse_value(Float64, dt, u"s") > _parse_value(Float64, Δt, u"s")
+                push!(elem_ptr, i + elem_ptr[e] - 1)
+                t_last = t
+            end
+        end
+        idx[elem_ptr[e]:elem_ptr[e+1]-1] .= s .+ (elem_ptr[e] - 1)
+    end
+    sort!(elem_ptr)
+    
+    return TypedTables.Table(
+        map(c -> all(length.(c) .== 1) ?
+            # columns that have a single entry: clone them
+            c[map(p -> findlast(p .>= table.thit.elem_ptr), elem_ptr[1:end-1])] :
+            # columns that have multiple entries: split accordingly
+            VectorOfVectors(flatview(c)[idx], elem_ptr), 
+        TypedTables.columns(table))
+    )
 end
 
 function add_physics_event_numbers(table::TypedTables.Table)

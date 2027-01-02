@@ -81,10 +81,11 @@ function Semiconductor{T}(dict::AbstractDict, input_units::NamedTuple, outer_tra
         T(293)
     end
 
-    charge_trapping_model = if haskey(dict, "charge_trapping_model") &&
-                               haskey(dict["charge_trapping_model"], "model") &&
-                               dict["charge_trapping_model"]["model"] == "Boggs"
-        BoggsChargeTrappingModel{T}(dict["charge_trapping_model"], temperature = temperature)
+    ctm_dict = haskey(dict, "charge_trapping_model") ? deepcopy(dict["charge_trapping_model"]) : Dict{String, Any}()
+    charge_trapping_model = if haskey(ctm_dict, "model") && ctm_dict["model"] == "Boggs"
+        BoggsChargeTrappingModel{T}(ctm_dict, temperature)
+    elseif haskey(ctm_dict, "model")
+        throw(ConfigFileError("There is no charge trapping model called `$(ctm_dict["model"])`."))
     else
         NoChargeTrappingModel{T}()
     end

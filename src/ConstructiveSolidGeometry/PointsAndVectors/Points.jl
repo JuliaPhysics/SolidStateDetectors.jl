@@ -31,20 +31,14 @@ function CartesianPoint(x::TX, y::TY, z::TZ) where {TX<:Real,TY<:Real,TZ<:Real}
     CartesianPoint{T}(T(x),T(y),T(z))
 end
 
-function CartesianPoint(;
-    x = 0,
-    y = 0,
-    z = 0
-)
-    CartesianPoint(x,y,z)
-end
+CartesianPoint(; x = 0, y = 0, z = 0) = CartesianPoint(x, y, z)
 
-function CartesianPoint{T}(;
-    x = 0,
-    y = 0,
-    z = 0
-) where {T}
-    CartesianPoint{T}(T(x),T(y),T(z))
+CartesianPoint{T}(;x = 0, y = 0, z = 0) where {T} = CartesianPoint{T}(T(x),T(y),T(z))
+
+CartesianPoint{T}(pt::CartesianPoint{T}) where {T} = pt
+
+function CartesianPoint{T}(pt::CartesianPoint{U}) where {T, U} 
+    return CartesianPoint{T}(convert(T, pt.x), convert(T, pt.y), convert(T, pt.z))
 end
 
 zero(PT::Type{<:AbstractCoordinatePoint{T}}) where {T} = PT(zero(T),zero(T),zero(T))
