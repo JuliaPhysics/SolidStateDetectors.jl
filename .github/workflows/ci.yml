@@ -92,9 +92,6 @@ jobs:
         with:
           version: '1.10'
       - uses: julia-actions/cache@v3
-      - name: Restrict Geant4_jll to < 11.4 # Temporary fix: this is needed until Geant4.jl is compatible with Geant4_jll@11.4
-        run: julia --project=. -e 'using Pkg; Pkg.add(Pkg.PackageSpec(name="Geant4_jll", version="11.3")); Pkg.compat("Geant4_jll", "<11.4")'
-        shell: bash
       - uses: julia-actions/julia-buildpkg@v1
         env:
           PYTHON: 'Conda'
